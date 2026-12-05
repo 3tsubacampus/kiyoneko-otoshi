@@ -128,7 +128,7 @@ h1{
 
 /* 現在の回転速度を3倍に */
 .title-emblem.spinning img{
-  animation:title-spin .1s linear infinite;
+  animation:title-spin .15s linear infinite;
 }
 
 @keyframes title-spin{
