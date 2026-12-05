@@ -146,7 +146,10 @@ let stickOrigin = null;
 let shots = 0;
 let hits = 0;
 let defeated = 0;
-
+let currentGameEarned = 0;
+let titleCatTapCount = 0;
+let precisionModeArmed = false;
+let precisionModeActive = false;
 let projectiles = [];
 let pendingShots = 0;
 
@@ -267,9 +270,10 @@ function createDefaultSave(){
     newCollection: [],
     lastLoginDate: "",
     username: "プレイヤー",
-    totalEarned: 0,
-    monthlyEarned: 0,
-    monthKey: getJapanMonthKey()
+totalEarned: 0,
+monthlyEarned: 0,
+bestGameEarned: 0,
+monthKey: getJapanMonthKey()
   };
 }
 
@@ -316,12 +320,16 @@ function loadSave(){
           ? Math.max(0,Math.floor(Number(data.totalEarned)))
           : 0,
 
-        monthlyEarned: savedMonthKey === monthKey &&
-          Number.isFinite(Number(data.monthlyEarned))
-            ? Math.max(0,Math.floor(Number(data.monthlyEarned)))
-            : 0,
+monthlyEarned: savedMonthKey === monthKey &&
+  Number.isFinite(Number(data.monthlyEarned))
+    ? Math.max(0,Math.floor(Number(data.monthlyEarned)))
+    : 0,
 
-        monthKey
+bestGameEarned: Number.isFinite(Number(data.bestGameEarned))
+  ? Math.max(0,Math.floor(Number(data.bestGameEarned)))
+  : 0,
+
+monthKey
       };
     }
   }catch(error){
@@ -390,9 +398,10 @@ function syncLeaderboardToCloud(){
 
       await setDoc(doc(db,"players",firebaseUid),{
         username: save.username,
-        totalEarned: Math.floor(save.totalEarned),
-        monthlyEarned: Math.floor(save.monthlyEarned),
-        monthKey: save.monthKey,
+totalEarned: Math.floor(save.totalEarned),
+monthlyEarned: Math.floor(save.monthlyEarned),
+bestGameEarned: Math.floor(save.bestGameEarned),
+monthKey: save.monthKey,
         updatedAt: serverTimestamp()
       });
     })
@@ -422,7 +431,10 @@ async function initializeFirebase(){
         save.totalEarned,
         Number(cloud.totalEarned)||0
       );
-
+save.bestGameEarned = Math.max(
+  save.bestGameEarned,
+  Number(cloud.bestGameEarned)||0
+);
       if(cloud.monthKey === currentMonth){
         save.monthlyEarned = Math.max(
           save.monthlyEarned,
@@ -576,6 +588,11 @@ function openRanking(){
         class="ranking-tab"
         data-ranking-tab="monthly"
       >月間獲得記録</button>
+
+      <button
+        class="ranking-tab"
+        data-ranking-tab="single"
+      >1プレイ最高</button>
     </div>
 
     <div id="ranking-list" class="ranking-list">
@@ -615,8 +632,14 @@ function renderRanking(){
 
   updateMonthlyPeriod();
 
-  const monthly = rankingTab === "monthly";
-  const currentMonth = getJapanMonthKey();
+const monthly = rankingTab === "monthly";
+const currentMonth = getJapanMonthKey();
+
+const scoreField = monthly
+  ? "monthlyEarned"
+  : rankingTab === "single"
+    ? "bestGameEarned"
+    : "totalEarned";
 
   const filtered = rankingData
     .filter(player=>{
@@ -624,10 +647,10 @@ function renderRanking(){
     })
     .map(player=>({
       ...player,
-      score: Math.max(
-        0,
-        Number(monthly ? player.monthlyEarned : player.totalEarned)||0
-      )
+score: Math.max(
+  0,
+  Number(player[scoreField])||0
+)
     }));
 
   // 自分の最新記録を反映
@@ -636,9 +659,7 @@ function renderRanking(){
       player=>player.uid === firebaseUid
     );
 
-    const myScore = monthly
-      ? save.monthlyEarned
-      : save.totalEarned;
+const myScore = Number(save[scoreField])||0;
 
     const myRecord = {
       uid: firebaseUid,
@@ -1020,9 +1041,9 @@ function createTargetElement(target){
 
   el.className = `target ${target.type==="king" ? "king" : ""}`;
   el.style.left = `${target.x}%`;
-  el.style.top = target.lane==="upper"
-    ? "calc(50% + 10x)"
-    :"calc(50% +  10px)";
+el.style.top = target.lane==="upper"
+    ? "calc(50% + 10px)"
+    :"calc(50% + 10px)";
   el.dataset.uid = target.uid;
   el.innerHTML = `
     <img src="assets/images/${data.image}" alt="${data.name}">
@@ -1033,6 +1054,7 @@ function createTargetElement(target){
   target.el = el;
   laneEls[target.lane].appendChild(el);
 }
+
 
 function renderTargets(){
   laneEls.upper.innerHTML = "";
@@ -1293,37 +1315,47 @@ function moveAim(dx,dy){
 }
 
 function findTargetAtAim(){
-  const lane = aim.y<.5 ? "upper" : "lower";
-  const laneY = lane==="upper" ? .25 : .75;
+  const field = $("field");
+  const fieldRect = field.getBoundingClientRect();
 
-  const candidates = targets.filter(target=>
-    target.lane===lane &&
-    !target.defeating
-  );
+  // 照準の位置を画面上の座標に変換
+  const aimX = fieldRect.left + aim.x * fieldRect.width;
+  const aimY = fieldRect.top + aim.y * fieldRect.height;
 
   let best = null;
   let bestDist = Infinity;
 
-  const fieldWidth = $("field").clientWidth;
+  for(const target of targets){
+    if(target.defeating) continue;
+    if(!target.el || !target.el.isConnected) continue;
 
-  const baseHitRange = Math.max(
-    .075,
-    28/Math.max(1,fieldWidth)
-  );
+    // 標的の画像要素を取得
+    const img = target.el.querySelector("img");
+    if(!img) continue;
 
-  const baseVerticalRange = .24;
+    const rect = img.getBoundingClientRect();
 
-  for(const target of candidates){
-    const sizeRate = target.type==="king" ? .8 : 1;
+    // 画像がまだ表示されていない場合は除外
+    if(rect.width <= 0 || rect.height <= 0) continue;
 
-    const hitRange = baseHitRange*sizeRate;
-    const verticalRange = baseVerticalRange*sizeRate;
+    // 照準が画像の表示範囲内にあるか判定
+    const isHit =
+      aimX >= rect.left &&
+      aimX <= rect.right &&
+      aimY >= rect.top &&
+      aimY <= rect.bottom;
 
-    if(Math.abs(aim.y-laneY)>verticalRange)continue;
+    if(!isHit) continue;
 
-    const dist = Math.abs(target.x/100-aim.x);
+    // 複数の標的が重なっている場合は中心に近い方を優先
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
 
-    if(dist<bestDist && dist<hitRange){
+    const dx = aimX - centerX;
+    const dy = aimY - centerY;
+    const dist = dx * dx + dy * dy;
+
+    if(dist < bestDist){
       best = target;
       bestDist = dist;
     }
@@ -1331,15 +1363,45 @@ function findTargetAtAim(){
 
   return best;
 }
+/* =====================================
+   弾の到達位置による命中判定
+===================================== */
 
-function targetElementCenter(target){
-  return {
-    y:target.lane==="upper"
-      ? $("field").clientHeight*.25 + 90
-      : $("field").clientHeight*.75
-  };
+function findTargetAlongShot(startX,startY,dx,dy){
+  const fieldRect = $("field").getBoundingClientRect();
+
+  // 弾が到達する位置
+  const endX = startX + dx;
+  const endY = startY + dy;
+
+  for(const target of targets){
+    if(target.defeating)continue;
+    if(!target.el || !target.el.isConnected)continue;
+
+    const img = target.el.querySelector("img");
+    if(!img)continue;
+
+    const rect = img.getBoundingClientRect();
+
+    if(rect.width<=0 || rect.height<=0)continue;
+
+    const left = rect.left-fieldRect.left;
+    const right = rect.right-fieldRect.left;
+    const top = rect.top-fieldRect.top;
+    const bottom = rect.bottom-fieldRect.top;
+
+    if(
+      endX>=left &&
+      endX<=right &&
+      endY>=top &&
+      endY<=bottom
+    ){
+      return target;
+    }
+  }
+
+  return null;
 }
-
 /* =====================================
    弾の演出・移動
 ===================================== */
@@ -1390,30 +1452,45 @@ function fire(){
 
   pendingShots++;
 
+  // 盤面の下中央を発射位置にする
+  const startX = rect.width/2;
+  const startY = rect.height-8;
+
+  // 照準までの方向と距離を計算
+  const aimX = aim.x*rect.width;
+  const aimY = aim.y*rect.height;
+
+  const baseDx = aimX-startX;
+  const baseDy = aimY-startY;
+
+  const distance = Math.hypot(baseDx,baseDy);
+  const baseAngle = Math.atan2(baseDy,baseDx);
+
+// 左右・上下それぞれランダムにブレる
+const spreadX = precisionModeActive
+  ? 0
+  : (Math.random()-.5)*80;
+
+const spreadY = precisionModeActive
+  ? 0
+  : (Math.random()-.5)*160;
+
+const dx = baseDx + spreadX;
+const dy = baseDy + spreadY;
+
+  // 実際の弾道上にある標的を命中対象にする
+  const target = findTargetAlongShot(
+    startX,
+    startY,
+    dx,
+    dy
+  );
+
   const bullet = document.createElement("span");
   bullet.className = "bullet";
 
-  bullet.style.left = `${aim.x*rect.width}px`;
-  bullet.style.top = `${aim.y*rect.height}px`;
-
-  const target = findTargetAtAim();
-
-  let dx = 0;
-  let dy = -Math.min(90,rect.height*.22);
-
-  if(target){
-    const pos = targetElementCenter(target);
-
-    dx = pos.x-aim.x*rect.width;
-    dy = pos.y-aim.y*rect.height;
-  }
-
-  // 発射ごとにランダムな弾道のブレを加える
-  const spreadX = (Math.random()-.5)*36;
-  const spreadY = (Math.random()-.5)*36;
-
-  dx += spreadX;
-  dy += spreadY;
+  bullet.style.left = `${startX}px`;
+  bullet.style.top = `${startY}px`;
 
   bullet.style.setProperty("--dx",`${dx}px`);
   bullet.style.setProperty("--dy",`${dy}px`);
@@ -1428,7 +1505,9 @@ function fire(){
   setTimeout(()=>{
     bullet.remove();
 
-    projectiles = projectiles.filter(item=>item.el!==bullet);
+    projectiles = projectiles.filter(
+      item=>item.el!==bullet
+    );
 
     resolveShot(target);
   },SHOT_DELAY);
@@ -1484,8 +1563,17 @@ function defeatTarget(target){
   medal += reward;
   defeated++;
 
-  // ランキングには敵撃破報酬だけを加算
-  addEarnedMedals(reward);
+// 今回のプレイで獲得したメダルを集計
+currentGameEarned += reward;
+
+// 過去最高記録を更新
+save.bestGameEarned = Math.max(
+  Number(save.bestGameEarned)||0,
+  currentGameEarned
+);
+
+// 累計・月間ランキングにも加算
+addEarnedMedals(reward);
 
   if(!save.collection.includes(target.type)){
     save.collection.push(target.type);
@@ -1559,6 +1647,11 @@ function reload(){
 ===================================== */
 
 function openPause(){
+console.log("[PAUSE CLICK]", {
+    running,
+    paused
+  });
+
   if(!running || paused)return;
 
   paused = true;
@@ -1630,9 +1723,29 @@ function resumeGame(){
 ===================================== */
 
 async function startGame(){
-  if(starting || running || paused)return;
+  console.log("[START] startGame呼び出し", {
+    starting,
+    running,
+    paused,
+    modalHidden: $("modal").classList.contains("hidden")
+  });
 
-  if(!$("modal").classList.contains("hidden"))return;
+  if(starting || running || paused){
+    console.log("[START] 開始条件で中断");
+    return;
+  }
+
+  if(!$("modal").classList.contains("hidden")){
+    console.log("[START] モーダル表示中のため中断");
+    return;
+  }
+
+  console.log("[START] 開始処理に進みます");
+
+  // 隠しモードの使用権を今回のプレイに適用
+  precisionModeActive = precisionModeArmed;
+  precisionModeArmed = false;
+  titleCatTapCount = 0;
 
   starting = true;
   gameEnded = false;
@@ -1674,10 +1787,17 @@ async function startGame(){
   $("reload-button").disabled = false;
 
 // 跳ねるモーションを中断して高速回転を優先
-$("title-emblem").classList.remove("tap-bounce");
+$("title-emblem").classList.remove(
+  "tap-bounce",
+  "precision-bounce"
+);
 $("title-emblem").classList.add("spinning");
 
+  console.log("[START] 効果音再生開始");
+
   await playStartSE();
+
+  console.log("[START] 効果音再生完了");
 
   $("title-emblem").classList.remove("spinning");
 
@@ -1689,6 +1809,7 @@ $("title-emblem").classList.add("spinning");
   shots = 0;
   hits = 0;
   defeated = 0;
+  currentGameEarned = 0;
     pendingKingSpawns = 0;
   kingSpawnUsedThisGame = false;
 
@@ -1802,6 +1923,9 @@ function beginFinishSequence(){
   running = false;
   starting = false;
   paused = false;
+  precisionModeActive = false;
+  precisionModeArmed = false;
+  titleCatTapCount = 0;
 
   cancelAnimationFrame(raf);
 
@@ -1862,6 +1986,7 @@ function endGame(){
   running = false;
   starting = false;
   paused = false;
+  precisionModeActive = false;
 
   cancelAnimationFrame(raf);
   cancelAnimationFrame(countdownRaf);
@@ -2053,50 +2178,87 @@ function showCollectionPreview(id){
     }
   });
 }
+
 /* =====================================
    ボタン操作
 ===================================== */
+
 // タイトルの猫をタップすると2回跳ねる
 $("title-emblem").addEventListener("click",()=>{
   const cat = $("title-emblem");
 
   if(cat.classList.contains("spinning"))return;
 
-  cat.classList.remove("tap-bounce");
+  if(titleCatTapCount < 7){
+    titleCatTapCount++;
+  }
 
-  // アニメーションを最初から再生
+  const isSeventhTap =
+    titleCatTapCount === 7 && !precisionModeArmed;
+
+  if(isSeventhTap){
+    precisionModeArmed = true;
+  }
+
+  cat.classList.remove("tap-bounce","precision-bounce");
+
   void cat.offsetWidth;
 
   cat.classList.add("tap-bounce");
+
+  if(isSeventhTap){
+    cat.classList.add("precision-bounce");
+  }
 });
 
 // 跳ね終わったらクラスを解除
 $("title-emblem").addEventListener("animationend",event=>{
-  if(event.animationName==="cat-double-bounce"){
-    $("title-emblem").classList.remove("tap-bounce");
+  if(
+    event.animationName==="cat-double-bounce" ||
+    event.animationName==="cat-double-bounce-precision"
+  ){
+    $("title-emblem").classList.remove(
+      "tap-bounce",
+      "precision-bounce"
+    );
   }
 });
+
+// プレイ中のヘッダーを押すと絶対王者を予約
+$("king-spawn-button").addEventListener("click",()=>{
+  // プレイ中以外は反応しない
+  if(
+    !running ||
+    paused ||
+    !$("game-screen").classList.contains("active") ||
+    !$("countdown-overlay").classList.contains("hidden") ||
+    !$("final-countdown").classList.contains("hidden")
+  ){
+    return;
+  }
+
+  // 1ゲームにつき1回だけ予約できる
+  if(kingSpawnUsedThisGame){
+    return;
+  }
+
+  pendingKingSpawns++;
+  kingSpawnUsedThisGame = true;
+
+  console.log("[KING] 絶対王者を予約しました");
+});
+
+// タイトル画面のボタン
 $("start-button").addEventListener("click",startGame);
 $("rules-button").addEventListener("click",openRules);
 $("collection-button").addEventListener("click",openCollection);
-$("settings-button").addEventListener("click",openSettings);
 $("ranking-button").addEventListener("click",openRanking);
+$("settings-button").addEventListener("click",openSettings);
+
+// プレイ画面のボタン
 $("pause-button").addEventListener("click",openPause);
 
-$("king-spawn-button").addEventListener("click",()=>{
-  if(!running || starting || paused)return;
-  if(kingSpawnUsedThisGame)return;
-
-  const kingExists = targets.some(target=>
-    target.type === "king"
-  );
-
-  if(kingExists)return;
-
-  kingSpawnUsedThisGame = true;
-  pendingKingSpawns = 1;
-});
-
+// モーダルを閉じる
 $("modal-close").addEventListener("click",closeModal);
 
 $("modal").addEventListener("click",event=>{
@@ -2147,6 +2309,7 @@ $("modal-content").addEventListener("click",event=>{
   if(action==="confirm-reset"){
     openResetConfirmation();
   }else if(action==="cancel-reset"){
+
     openSettings();
   }else if(action==="execute-reset"){
     executeReset();
