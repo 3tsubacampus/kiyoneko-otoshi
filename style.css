@@ -1158,3 +1158,91 @@ h1{
   font-size:32px;
   font-weight:bold;
 }
+/* =====================================
+   コレクション新規獲得通知
+===================================== */
+
+#collection-button{
+  position:relative;
+}
+
+#collection-button.has-new::after{
+  content:"！";
+  position:absolute;
+  top:-9px;
+  right:-9px;
+  width:25px;
+  height:25px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:50%;
+  background:#e52b25;
+  border:2px solid #ffe4a0;
+  color:#fff;
+  font-size:17px;
+  font-weight:bold;
+  line-height:1;
+  box-shadow:0 2px 7px #000;
+  z-index:2;
+}
+
+/* =====================================
+   コレクション画像の拡大表示
+===================================== */
+
+.collection-card[data-collection-id]{
+  cursor:pointer;
+}
+
+.collection-card[data-collection-id]:active{
+  transform:scale(.97);
+}
+
+.collection-preview{
+  position:fixed;
+  inset:0;
+  z-index:30;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:25px;
+  background:#000d;
+}
+
+.collection-preview-window{
+  position:relative;
+  width:min(100%,360px);
+  padding:30px 18px 20px;
+  border:2px ridge var(--gold);
+  border-radius:12px;
+  background:linear-gradient(150deg,#50191e,#170607);
+  box-shadow:0 10px 40px #000;
+  text-align:center;
+}
+
+.collection-preview-window img{
+  display:block;
+  width:100%;
+  height:min(48dvh,340px);
+  object-fit:contain;
+  filter:drop-shadow(0 5px 8px #000);
+}
+
+.collection-preview-name{
+  margin-top:14px;
+  color:var(--gold2);
+  font-size:20px;
+  font-weight:bold;
+}
+
+.collection-preview-close{
+  position:absolute;
+  top:3px;
+  right:8px;
+  border:0;
+  background:none;
+  color:var(--gold2);
+  font-size:30px;
+  cursor:pointer;
+}

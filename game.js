@@ -172,6 +172,7 @@ function createDefaultSave(){
   return {
     medals: 0,
     collection: [],
+    newCollection: [],
     lastLoginDate: ""
   };
 }
@@ -187,11 +188,19 @@ function loadSave(){
           )
         : [];
 
+      const validNewCollection = Array.isArray(data.newCollection)
+        ? data.newCollection.filter(id=>
+            Object.prototype.hasOwnProperty.call(assets,id) &&
+            validCollection.includes(id)
+          )
+        : [];
+
       return {
         medals: Number.isFinite(Number(data.medals))
           ? Math.max(0,Math.floor(Number(data.medals)))
           : 0,
         collection: [...new Set(validCollection)],
+        newCollection: [...new Set(validNewCollection)],
         lastLoginDate: typeof data.lastLoginDate==="string"
           ? data.lastLoginDate
           : ""
@@ -259,6 +268,12 @@ function showScreen(id){
 
 function updateMedal(){
   $("medal-count").textContent = medal.toLocaleString("ja-JP");
+}
+function updateCollectionNotification(){
+  $("collection-button").classList.toggle(
+    "has-new",
+    save.newCollection.length>0
+  );
 }
 
 function updateAim(){
@@ -369,6 +384,7 @@ function executeReset(){
   save = {
     medals: LOGIN_BONUS,
     collection: [],
+    newCollection: [],
     lastLoginDate: getLocalDateKey()
   };
 
@@ -376,6 +392,7 @@ function executeReset(){
 
   persist();
   updateMedal();
+  updateCollectionNotification();
 
   openModal(`
     <div class="reset-complete">
@@ -939,6 +956,8 @@ function defeatTarget(target){
 
   if(!save.collection.includes(target.type)){
     save.collection.push(target.type);
+    save.newCollection.push(target.type);
+    updateCollectionNotification();
   }
 
   save.medals = medal;
@@ -1416,11 +1435,19 @@ function openRules(){
 }
 
 function openCollection(){
+  // コレクションを開いた時点で新規獲得通知を消す
+  save.newCollection = [];
+  persist();
+  updateCollectionNotification();
+
   const cards = Object.entries(assets).map(([id,data])=>{
     const got = save.collection.includes(id);
 
     return `
-      <div class="collection-card ${got ? "" : "locked"}">
+      <div
+        class="collection-card ${got ? "" : "locked"}"
+        ${got ? `data-collection-id="${id}"` : ""}
+      >
         ${
           got
             ? `<img src="assets/images/${data.image}" alt="${data.name}">`
@@ -1438,6 +1465,37 @@ function openCollection(){
       標的を倒すと、コレクションに登録されます
     </p>
   `);
+}
+function showCollectionPreview(id){
+  if(!save.collection.includes(id))return;
+
+  const data = assets[id];
+  if(!data)return;
+
+  const preview = document.createElement("div");
+  preview.className = "collection-preview";
+
+  preview.innerHTML = `
+    <div class="collection-preview-window">
+      <button
+        class="collection-preview-close"
+        aria-label="とじる"
+      >×</button>
+      <img src="assets/images/${data.image}" alt="${data.name}">
+      <div class="collection-preview-name">${data.name}</div>
+    </div>
+  `;
+
+  $("modal-content").appendChild(preview);
+
+  preview.addEventListener("click",event=>{
+    if(
+      event.target===preview ||
+      event.target.closest(".collection-preview-close")
+    ){
+      preview.remove();
+    }
+  });
 }
 /* =====================================
    ボタン操作
@@ -1457,7 +1515,12 @@ $("modal").addEventListener("click",event=>{
 });
 
 $("modal-content").addEventListener("click",event=>{
-  const button = event.target.closest("[data-action]");
+    const collectionCard = event.target.closest("[data-collection-id]");
+
+  if(collectionCard){
+    showCollectionPreview(collectionCard.dataset.collectionId);
+    return;
+  }const button = event.target.closest("[data-action]");
 
   if(!button)return;
 
@@ -1658,4 +1721,5 @@ joy.addEventListener("lostpointercapture",releaseJoy);
 
 applySoundSettings();
 updateMedal();
+updateCollectionNotification();
 checkLoginBonus();
