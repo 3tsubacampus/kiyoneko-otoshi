@@ -37,6 +37,7 @@ button:disabled{
   min-height:440px;
   display:flex;
   justify-content:center;
+    touch-action:manipulation;
   background:radial-gradient(
     ellipse at 50% 25%,
     #4a1115 0,
@@ -666,6 +667,10 @@ h1{
   gap:1px;
   font-size:clamp(11px,3vw,15px);
   box-shadow:0 3px 0 #44200f;
+    user-select:none;
+  -webkit-user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-tap-highlight-color:transparent;
 }
 
 .control-button small{
