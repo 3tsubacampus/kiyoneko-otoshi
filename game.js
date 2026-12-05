@@ -949,9 +949,9 @@ function resolveShot(target){
 
   pendingShots = Math.max(0,pendingShots-1);
 
-if(timeExpired && finishDelayElapsed && pendingShots===0){
-  endGame();
-}
+  if(timeExpired && finishDelayElapsed && pendingShots===0){
+    endGame();
+  }
 }
 
 /* =====================================
@@ -1281,10 +1281,18 @@ function beginFinishSequence(){
 
   cancelAnimationFrame(raf);
 
-  // プレイヤーの操作を無効化
+  // プレイヤーの操作とリロードを無効化
   $("fire-button").disabled = true;
   $("reload-button").disabled = true;
 
+  if(reloadTimer){
+    clearTimeout(reloadTimer);
+    reloadTimer = 0;
+  }
+
+  reloading = false;
+  reloadRemaining = 0;
+  $("reload-state").textContent = "";
   // 数字を消して終了メッセージを表示
   $("final-countdown-number").classList.add("hidden");
   $("final-countdown-message").classList.remove("hidden");
