@@ -382,7 +382,7 @@ function executeReset(){
       <h2>リセット完了</h2>
       <p>ゲームデータをリセットしました。</p>
       <div class="login-bonus-medal">10</div>
-      <p>メダル10枚からスタートできます。</p>
+      <p>メダルが10枚になったよ。</p>
     </div>
   `);
 }
@@ -1420,11 +1420,10 @@ function openCollection(){
     const got = save.collection.includes(id);
 
     return `
-      <div class="collection-card ${got ? "" : "locked"}">
-        <img
-          src="assets/images/${data.image}"
-          alt="${got ? data.name : "???"}"
-        >
+${got
+  ? `<img src="assets/images/${data.image}" alt="${data.name}">`
+  : `<div class="collection-mystery">？</div>`
+}
         <div class="name">${got ? data.name : "？？？"}</div>
       </div>
     `;

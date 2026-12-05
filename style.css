@@ -1152,3 +1152,15 @@ h1{
 .final-countdown-message.hidden{
   display:none !important;
 }
+.collection-mystery {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  background: #241012;
+  color: #c9a45c;
+  font-size: 42px;
+  font-weight: bold;
+  border: 1px solid #60402c;
+}
