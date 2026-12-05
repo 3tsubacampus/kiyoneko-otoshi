@@ -62,7 +62,8 @@ h1{font-size:clamp(26px,7vw,42px);letter-spacing:.08em;margin:0;color:var(--gold
 .joy-arrow.down{bottom:3px;left:calc(50% - 5px)}
 .joy-arrow.left{left:3px;top:calc(50% - 6px)}
 .joy-arrow.right{right:3px;top:calc(50% - 6px)}
-.ammo-line{width:100%;display:flex;justify-content:space-between;min-height:18px;font-size:10px;color:#d9bd83}
+.ammo-line{width:100%;display:flex;justify-content:space-between;align-items:center;gap:5px;min-height:20px;font-size:10px;color:#d9bd83}
+.ammo-line strong{color:#ffe08b;font-size:1.2em}
 #reload-state{color:#f1d477}
 .modal{position:fixed;inset:0;z-index:20;background:#000c;display:flex;align-items:center;justify-content:center;padding:18px}
 .modal.hidden{display:none}
@@ -94,4 +95,9 @@ h1{font-size:clamp(26px,7vw,42px);letter-spacing:.08em;margin:0;color:var(--gold
   .control-button{min-height:48px}
   .game-title{padding-bottom:3px}
   .statusbar{margin-bottom:5px}
+}
+@media(max-width:360px){
+  .status-chip{padding:5px 6px}
+  .ammo-line{font-size:9px}
+  .target{width:72px}
 }
