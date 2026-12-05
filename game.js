@@ -600,16 +600,6 @@ function getLaneTargetCount(lane){
    自動補充
 ===================================== */
 
-/*
-  各レーンの出現位置を毎フレーム確認する。
-
-  上レーン：左端から出現
-  下レーン：右端から出現
-
-  標的が最大数より少なく、出現位置が空いていれば
-  新しい標的を1体だけ追加する。
-*/
-
 function maintainLanePopulation(lane){
   if(getLaneTargetCount(lane)>=MAX_TARGETS_PER_LANE){
     return;
@@ -633,6 +623,7 @@ function maintainLanePopulation(lane){
   targets.push(target);
   createTargetElement(target);
 }
+
 function maintainAllLanePopulations(){
   maintainLanePopulation("upper");
   maintainLanePopulation("lower");
@@ -1534,7 +1525,7 @@ $("modal-content").addEventListener("click",event=>{
   }else if(action==="execute-reset"){
     executeReset();
   }
-  $("game-header").addEventListener("click",()=>{
+document.querySelector(".game-title").addEventListener("click",()=>{
   pendingKingSpawns++;
 });
 });
