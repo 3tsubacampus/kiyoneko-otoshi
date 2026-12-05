@@ -14,7 +14,6 @@ const assets = {
 };
 
 const SAVE_KEY = "kiyonekoOtoshiSaveV1";
-
 const LOGIN_BONUS = 10;
 
 const SE = {
@@ -31,6 +30,7 @@ const COUNTDOWN_MS = 3000;
 const GAME_TIME = 60;
 const RELOAD_MS = 850;
 const LANE_SPEED = 25;
+const SHOT_DELAY = 200;
 
 const laneEls = {
   upper: $("upper-targets"),
@@ -75,20 +75,11 @@ let defeated = 0;
 let projectiles = [];
 let pendingShots = 0;
 
-function loadSave(){
-  try {
-    const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+/* =====================================
+   セーブデータ
+===================================== */
 
-    if(data && typeof data === "object"){
-      return {
-        medals: Number.isFinite(Number(data.medals)) ? Number(data.medals) : 0,
-        collection: Array.isArray(data.collection) ? data.collection : [],
-        lastLoginDate: typeof data.lastLoginDate === "string" ? data.lastLoginDate : ""
-      };
-    }
-  } catch {}
-
-  // 初回プレイヤーはログインボーナスで10枚を受け取る
+function createDefaultSave(){
   return {
     medals: 0,
     collection: [],
@@ -96,10 +87,38 @@ function loadSave(){
   };
 }
 
+function loadSave(){
+  try {
+    const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+
+    if(data && typeof data === "object"){
+      const validCollection = Array.isArray(data.collection)
+        ? data.collection.filter(id => Object.prototype.hasOwnProperty.call(assets,id))
+        : [];
+
+      return {
+        medals: Number.isFinite(Number(data.medals))
+          ? Math.max(0,Math.floor(Number(data.medals)))
+          : 0,
+        collection: [...new Set(validCollection)],
+        lastLoginDate: typeof data.lastLoginDate === "string"
+          ? data.lastLoginDate
+          : ""
+      };
+    }
+  } catch(error) {
+    console.warn("セーブデータを読み込めませんでした:",error);
+  }
+
+  return createDefaultSave();
+}
+
 function persist(){
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-  } catch {}
+    localStorage.setItem(SAVE_KEY,JSON.stringify(save));
+  } catch(error) {
+    console.warn("セーブデータを保存できませんでした:",error);
+  }
 }
 
 function getLocalDateKey(){
@@ -136,6 +155,84 @@ function checkLoginBonus(){
   return true;
 }
 
+/* =====================================
+   データリセット
+===================================== */
+
+function openSettings(){
+  openModal(`
+    <h2>せってい</h2>
+
+    <div class="settings-content">
+      <p>ゲームのデータをリセットできます。</p>
+      <p class="settings-description">
+        メダル・コレクション・ログインボーナスの記録が初期状態に戻ります。
+      </p>
+
+      <div class="settings-current">
+        <p>現在のメダル：<strong>${medal.toLocaleString("ja-JP")}枚</strong></p>
+        <p>コレクション：<strong>${save.collection.length}種類</strong></p>
+      </div>
+
+      <button class="danger-button" data-action="confirm-reset">
+        データをリセット
+      </button>
+    </div>
+  `);
+}
+
+function openResetConfirmation(){
+  openModal(`
+    <h2>データリセット</h2>
+
+    <div class="reset-confirm">
+      <p class="reset-warning">本当にリセットしますか？</p>
+      <p>以下のデータがすべて消去されます。</p>
+      <ul>
+        <li>所持メダル</li>
+        <li>コレクション</li>
+        <li>ログインボーナスの記録</li>
+      </ul>
+      <p class="reset-after">
+        リセット後はメダル10枚からスタートします。
+      </p>
+
+      <div class="reset-buttons">
+        <button class="dark-button" data-action="cancel-reset">やめる</button>
+        <button class="danger-button" data-action="execute-reset">はい、リセットする</button>
+      </div>
+    </div>
+  `);
+}
+
+function executeReset(){
+  // リセットした当日のログインボーナスは受け取り済みにする。
+  // これにより、リセット直後に10枚が二重付与されない。
+  save = {
+    medals: LOGIN_BONUS,
+    collection: [],
+    lastLoginDate: getLocalDateKey()
+  };
+
+  medal = LOGIN_BONUS;
+
+  persist();
+  updateMedal();
+
+  openModal(`
+    <div class="reset-complete">
+      <h2>リセット完了</h2>
+      <p>ゲームデータを初期状態に戻しました。</p>
+      <div class="login-bonus-medal">10</div>
+      <p>メダル10枚からスタートできます。</p>
+    </div>
+  `);
+}
+
+/* =====================================
+   サウンド
+===================================== */
+
 function playSE(name){
   const audio = new Audio(SE[name]);
   audio.volume = .75;
@@ -166,9 +263,13 @@ function playStartSE(){
   });
 }
 
+/* =====================================
+   画面・表示
+===================================== */
+
 function showScreen(id){
-  screens.forEach(s=>{
-    $(s).classList.toggle("active",s===id);
+  screens.forEach(screenId=>{
+    $(screenId).classList.toggle("active",screenId===id);
   });
 }
 
@@ -176,14 +277,23 @@ function updateMedal(){
   $("medal-count").textContent = medal.toLocaleString("ja-JP");
 }
 
+function updateAim(){
+  $("aim").style.left = `${aim.x*100}%`;
+  $("aim").style.top = `${aim.y*100}%`;
+}
+
+/* =====================================
+   標的の抽選・生成
+===================================== */
+
 function weightedType(){
   const list = Object.entries(assets);
-  const total = list.reduce((n,[,v])=>n+v.weight,0);
+  const total = list.reduce((sum,[,data])=>sum+data.weight,0);
 
   let roll = Math.random()*total;
 
-  for(const [id,v] of list){
-    roll -= v.weight;
+  for(const [id,data] of list){
+    roll -= data.weight;
     if(roll<=0)return id;
   }
 
@@ -192,59 +302,72 @@ function weightedType(){
 
 function weightedNonKingType(){
   const list = Object.entries(assets).filter(([id])=>id!=="king");
-  const total = list.reduce((n,[,v])=>n+v.weight,0);
+  const total = list.reduce((sum,[,data])=>sum+data.weight,0);
 
   let roll = Math.random()*total;
 
-  for(const [id,v] of list){
-    roll -= v.weight;
+  for(const [id,data] of list){
+    roll -= data.weight;
     if(roll<=0)return id;
   }
 
   return "curry";
 }
 
+function createUid(){
+  if(typeof crypto!=="undefined" && crypto.randomUUID){
+    return crypto.randomUUID();
+  }
+
+  return `${Date.now()}-${Math.random()}`;
+}
+
 function makeTarget(lane,x,type=null){
-  const id = type || (lane==="lower" ? weightedNonKingType() : weightedType());
-  const def = assets[id];
+  let id = type;
+
+  if(!id){
+    id = lane==="lower" ? weightedNonKingType() : weightedType();
+  }
+
+  const data = assets[id];
 
   return {
-    uid: crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`,
+    uid:createUid(),
     type:id,
     lane,
     x,
-    hp:def.hp,
-    initialHp:def.hp,
+    hp:data.hp,
+    initialHp:data.hp,
     el:null,
     defeating:false
   };
 }
 
-function createTargetElement(t){
-  const d = assets[t.type];
+function createTargetElement(target){
+  const data = assets[target.type];
 
   const el = document.createElement("div");
-  el.className = `target ${t.type==="king" ? "king" : ""}`;
-  el.style.left = `${t.x}%`;
-  el.dataset.uid = t.uid;
+  el.className = `target ${target.type==="king" ? "king" : ""}`;
+  el.style.left = `${target.x}%`;
+  el.dataset.uid = target.uid;
 
   el.innerHTML = `
-    <img src="assets/images/${d.image}" alt="${d.name}">
-    <span class="hp">${t.hp}/${d.hp}</span>
-    <span class="reward">${d.reward}</span>
+    <img src="assets/images/${data.image}" alt="${data.name}">
+    <span class="hp">${target.hp}/${data.hp}</span>
+    <span class="reward">${data.reward}</span>
   `;
 
-  t.el = el;
-  laneEls[t.lane].appendChild(el);
+  target.el = el;
+  laneEls[target.lane].appendChild(el);
 }
 
 function renderTargets(){
   laneEls.upper.innerHTML = "";
   laneEls.lower.innerHTML = "";
 
-  for(const t of targets){
-    t.el = null;
-    createTargetElement(t);
+  for(const target of targets){
+    target.el = null;
+    createTargetElement(target);
   }
 }
 
@@ -266,10 +389,14 @@ function seedTargets(){
   renderTargets();
 }
 
+/* =====================================
+   ゲーム開始
+===================================== */
+
 async function startGame(){
   if(starting || running)return;
 
-  // ログインボーナス画面を閉じてから開始
+  // ポップアップが開いている間は開始しない
   if(!$("modal").classList.contains("hidden"))return;
 
   starting = true;
@@ -291,10 +418,8 @@ async function startGame(){
 
   $("reload-button").disabled = false;
 
-  // ボタンを押した瞬間に画像の回転を開始
   $("title-emblem").classList.add("spinning");
 
-  // 開始SEが鳴り終わるまで回転を継続
   await playStartSE();
 
   $("title-emblem").classList.remove("spinning");
@@ -314,6 +439,8 @@ async function startGame(){
   projectiles = [];
   pendingShots = 0;
   timeExpired = false;
+
+  $("projectiles").innerHTML = "";
 
   aim = {x:.5,y:.5};
 
@@ -391,9 +518,14 @@ function beginCountdown(){
   countdownRaf = requestAnimationFrame(updateCountdown);
 }
 
+/* =====================================
+   ゲーム進行・終了
+===================================== */
+
 function endGame(){
   if(gameEnded)return;
 
+  // 発射済みの弾が残っている場合は判定終了まで待つ
   if(pendingShots>0){
     timeExpired = true;
     running = false;
@@ -460,38 +592,43 @@ function loop(now){
   raf = requestAnimationFrame(loop);
 }
 
+/* =====================================
+   標的の移動
+===================================== */
+
 function updateTargets(dt){
   const width = $("field").clientWidth;
   const step = (LANE_SPEED*dt/Math.max(1,width))*100;
 
   for(let i=0;i<targets.length;i++){
-    const t = targets[i];
+    const target = targets[i];
 
-    if(t.defeating)continue;
+    if(target.defeating)continue;
 
-    t.x += t.lane==="upper" ? step : -step;
+    target.x += target.lane==="upper" ? step : -step;
 
-    if(t.type==="king"){
-      if(t.lane==="upper" && t.x>108){
-        moveKingToOtherLane(t,"lower",-7);
-      }else if(t.lane==="lower" && t.x < -8){
-        moveKingToOtherLane(t,"upper",107);
+    if(target.type==="king"){
+      if(target.lane==="upper" && target.x>108){
+        moveKingToOtherLane(target,"lower",-7);
+      }else if(target.lane==="lower" && target.x < -8){
+        moveKingToOtherLane(target,"upper",107);
       }
-    }else if(t.lane==="upper" && t.x>108){
-      // 上段の入口から新しい標的を登場させる
+    }else if(target.lane==="upper" && target.x>108){
       const next = makeTarget("upper",-7,weightedType());
-      t.el?.remove();
+
+      target.el?.remove();
       targets[i] = next;
       createTargetElement(next);
-    }else if(t.lane==="lower" && t.x < -8){
-      // 下段の入口から新しい標的を登場させる
+    }else if(target.lane==="lower" && target.x < -8){
       const next = makeTarget("lower",107,weightedNonKingType());
-      t.el?.remove();
+
+      target.el?.remove();
       targets[i] = next;
       createTargetElement(next);
     }
 
     const current = targets[i];
+
     if(current.el){
       current.el.style.left = `${current.x}%`;
     }
@@ -501,8 +638,11 @@ function updateTargets(dt){
 function moveKingToOtherLane(king,nextLane,nextX){
   const oldLane = king.lane;
 
-  const candidates = targets.filter(t=>
-    t!==king && t.lane===nextLane && t.type!=="king" && !t.defeating
+  const candidates = targets.filter(target=>
+    target!==king &&
+    target.lane===nextLane &&
+    target.type!=="king" &&
+    !target.defeating
   );
 
   if(candidates.length){
@@ -516,7 +656,7 @@ function moveKingToOtherLane(king,nextLane,nextX){
     transferred.x = oldLane==="upper" ? 107 : -7;
 
     if(transferred.el){
-      laneEls[nextLane].removeChild(transferred.el);
+      transferred.el.remove();
       laneEls[oldLane].appendChild(transferred.el);
       transferred.el.style.left = `${transferred.x}%`;
     }
@@ -526,27 +666,26 @@ function moveKingToOtherLane(king,nextLane,nextX){
   king.x = nextX;
 
   if(king.el){
-    laneEls[oldLane].removeChild(king.el);
+    king.el.remove();
     laneEls[nextLane].appendChild(king.el);
     king.el.style.left = `${king.x}%`;
   }
 }
 
+/* =====================================
+   照準・弾
+===================================== */
+
 function updateProjectiles(dt){
   for(let i=projectiles.length-1;i>=0;i--){
-    const p = projectiles[i];
-    p.life -= dt;
+    const projectile = projectiles[i];
+    projectile.life -= dt;
 
-    if(p.life<=0){
-      p.el.remove();
+    if(projectile.life<=0){
+      projectile.el.remove();
       projectiles.splice(i,1);
     }
   }
-}
-
-function updateAim(){
-  $("aim").style.left = `${aim.x*100}%`;
-  $("aim").style.top = `${aim.y*100}%`;
 }
 
 function moveAim(dx,dy){
@@ -564,8 +703,8 @@ function findTargetAtAim(){
 
   if(Math.abs(aim.y-laneY)>.24)return null;
 
-  const candidates = targets.filter(t=>
-    t.lane===lane && !t.defeating
+  const candidates = targets.filter(target=>
+    target.lane===lane && !target.defeating
   );
 
   let best = null;
@@ -574,11 +713,11 @@ function findTargetAtAim(){
   const fieldWidth = $("field").clientWidth;
   const hitRange = Math.max(.105,38/Math.max(1,fieldWidth));
 
-  for(const t of candidates){
-    const dist = Math.abs(t.x/100-aim.x);
+  for(const target of candidates){
+    const dist = Math.abs(target.x/100-aim.x);
 
     if(dist<bestDist){
-      best = t;
+      best = target;
       bestDist = dist;
     }
   }
@@ -586,10 +725,10 @@ function findTargetAtAim(){
   return bestDist<hitRange ? best : null;
 }
 
-function targetElementCenter(t){
+function targetElementCenter(target){
   return {
-    x:t.x/100*$("field").clientWidth,
-    y:t.lane==="upper"
+    x:target.x/100*$("field").clientWidth,
+    y:target.lane==="upper"
       ? $("field").clientHeight*.25
       : $("field").clientHeight*.75
   };
@@ -604,13 +743,13 @@ function fire(){
     return;
   }
 
-  // 弾数ではなく、所持メダルが射撃可能回数
   if(medal<=0){
     $("ammo-state").textContent = "めだるがたりないよ";
     playSE("empty");
     return;
   }
 
+  // メダル1枚を消費して1発発射
   loaded = false;
   medal--;
   shots++;
@@ -652,14 +791,17 @@ function fire(){
   $("projectiles").appendChild(bullet);
   projectiles.push({el:bullet,life:.2});
 
-  // 飛翔演出後に命中判定
-  // 時間切れ後も発射済みの弾は判定する
-  setTimeout(()=>resolveShot(target),200);
+  // 時間切れ後でも、発射済みの弾は必ず命中判定する
+  setTimeout(()=>{
+    bullet.remove();
+    projectiles = projectiles.filter(item=>item.el!==bullet);
+    resolveShot(target);
+  },SHOT_DELAY);
 }
 
 function resolveShot(target){
   if(target){
-    const live = targets.find(t=>t.uid===target.uid);
+    const live = targets.find(item=>item.uid===target.uid);
 
     if(live && !live.defeating){
       live.hp--;
@@ -671,6 +813,7 @@ function resolveShot(target){
         live.el.classList.add("hit");
 
         const hpLabel = live.el.querySelector(".hp");
+
         if(hpLabel){
           hpLabel.textContent = `${live.hp}/${assets[live.type].hp}`;
         }
@@ -681,34 +824,7 @@ function resolveShot(target){
       }
 
       if(live.hp<=0){
-        const reward = assets[live.type].reward;
-
-        medal += reward;
-        defeated++;
-
-        if(!save.collection.includes(live.type)){
-          save.collection.push(live.type);
-        }
-
-        save.medals = medal;
-        persist();
-        updateMedal();
-
-        // 撃破した標的はその場で倒れて消える。
-        // その位置には新しい標的を補充しない。
-        live.defeating = true;
-        live.el?.classList.remove("hit");
-        live.el?.classList.add("defeated");
-
-        setTimeout(()=>{
-          const index = targets.findIndex(t=>t.uid===live.uid);
-
-          if(index!==-1){
-            targets.splice(index,1);
-          }
-
-          live.el?.remove();
-        },500);
+        defeatTarget(live);
       }
     }
   }
@@ -720,8 +836,48 @@ function resolveShot(target){
   }
 }
 
+function defeatTarget(target){
+  const reward = assets[target.type].reward;
+
+  medal += reward;
+  defeated++;
+
+  if(!save.collection.includes(target.type)){
+    save.collection.push(target.type);
+  }
+
+  save.medals = medal;
+
+  persist();
+  updateMedal();
+
+  // 撃破した位置には新しい標的を即時補充しない
+  target.defeating = true;
+  target.el?.classList.remove("hit");
+  target.el?.classList.add("defeated");
+
+  setTimeout(()=>{
+    const index = targets.findIndex(item=>item.uid===target.uid);
+
+    if(index!==-1){
+      targets.splice(index,1);
+    }
+
+    target.el?.remove();
+  },500);
+}
+
+/* =====================================
+   リロード
+===================================== */
+
 function reload(){
   if(!running || loaded || reloading)return;
+
+  if(medal<=0){
+    $("ammo-state").textContent = "めだるがたりないよ";
+    return;
+  }
 
   reloading = true;
   playSE("reload");
@@ -742,6 +898,10 @@ function reload(){
   },RELOAD_MS);
 }
 
+/* =====================================
+   ポップアップ
+===================================== */
+
 function openModal(html){
   $("modal-content").innerHTML = html;
   $("modal").classList.remove("hidden");
@@ -754,6 +914,7 @@ function closeModal(){
 function openRules(){
   openModal(`
     <h2>ルール</h2>
+
     <div class="rules-copy">
       <p>60秒の間に、標的をたくさん倒そう！</p>
       <p>・弾を1発撃つと、メダルを1枚消費します。</p>
@@ -764,6 +925,7 @@ function openRules(){
       <p>・獲得したメダルも射撃に使えます。</p>
       <p>・絶対王者は上下のレーンを移動します。与えたダメージは引き継がれます。</p>
       <p>・60秒が終了しても、発射済みの弾は命中判定を行います。</p>
+      <p>・毎日初回起動時に、ログインボーナスとしてメダル10枚を受け取れます。</p>
       <p><b>がぽちのアドバイス</b></p>
       <p>「弾を撃ったら、忘れずにリロード！ 絶対王者は上下のレーンを追いかけて、10発当てよう！」</p>
     </div>
@@ -771,13 +933,13 @@ function openRules(){
 }
 
 function openCollection(){
-  const cards = Object.entries(assets).map(([id,d])=>{
+  const cards = Object.entries(assets).map(([id,data])=>{
     const got = save.collection.includes(id);
 
     return `
       <div class="collection-card ${got ? "" : "locked"}">
-        <img src="assets/images/${d.image}" alt="${got ? d.name : "???"}">
-        <div class="name">${got ? d.name : "？？？"}</div>
+        <img src="assets/images/${data.image}" alt="${got ? data.name : "???"}">
+        <div class="name">${got ? data.name : "？？？"}</div>
       </div>
     `;
   }).join("");
@@ -789,52 +951,81 @@ function openCollection(){
   `);
 }
 
-// ボタン操作
+/* =====================================
+   ボタン操作
+===================================== */
+
 $("start-button").addEventListener("click",startGame);
 $("rules-button").addEventListener("click",openRules);
 $("collection-button").addEventListener("click",openCollection);
+$("settings-button").addEventListener("click",openSettings);
+
 $("modal-close").addEventListener("click",closeModal);
 
-$("modal").addEventListener("click",e=>{
-  if(e.target===$("modal"))closeModal();
+$("modal").addEventListener("click",event=>{
+  if(event.target===$("modal")){
+    closeModal();
+  }
 });
 
-$("title-return").addEventListener("click",()=>{
-  bgm.pause();
-  showScreen("title-screen");
+// ポップアップ内のボタン操作
+$("modal-content").addEventListener("click",event=>{
+  const button = event.target.closest("[data-action]");
+  if(!button)return;
+
+  const action = button.dataset.action;
+
+  if(action==="confirm-reset"){
+    openResetConfirmation();
+  }else if(action==="cancel-reset"){
+    openSettings();
+  }else if(action==="execute-reset"){
+    executeReset();
+  }
 });
 
 // 射撃・リロード
-$("fire-button").addEventListener("pointerdown",e=>{
-  e.preventDefault();
+$("fire-button").addEventListener("pointerdown",event=>{
+  event.preventDefault();
   fire();
 });
 
-$("reload-button").addEventListener("pointerdown",e=>{
-  e.preventDefault();
+$("reload-button").addEventListener("pointerdown",event=>{
+  event.preventDefault();
   reload();
 });
 
+// タイトルへ戻る
+$("title-return").addEventListener("click",()=>{
+  bgm.pause();
+  bgm.currentTime = 0;
+  showScreen("title-screen");
+});
+
 // キーボード操作
-document.addEventListener("keydown",e=>{
+document.addEventListener("keydown",event=>{
   if(["INPUT","TEXTAREA"].includes(document.activeElement?.tagName))return;
 
-  const k = e.key.toLowerCase();
+  const key = event.key.toLowerCase();
 
-  if(["w","a","s","d","j","q"].includes(k)){
-    e.preventDefault();
+  if(["w","a","s","d","j","q"].includes(key)){
+    event.preventDefault();
   }
 
-  if(k==="j" && !e.repeat)fire();
-  if(k==="q" && !e.repeat)reload();
+  if(key==="j" && !event.repeat)fire();
+  if(key==="q" && !event.repeat)reload();
 
-  if(["w","a","s","d"].includes(k)){
-    keys.add(k);
+  if(["w","a","s","d"].includes(key)){
+    keys.add(key);
+  }
+
+  if(key==="escape" && !$("modal").classList.contains("hidden")){
+    closeModal();
   }
 });
 
-document.addEventListener("keyup",e=>{
-  keys.delete(e.key.toLowerCase());
+document.addEventListener("keyup",event=>{
+  keys.delete(event.key.toLowerCase());
 });
 
 function keyboardLoop(){
@@ -852,33 +1043,36 @@ function keyboardLoop(){
 
 keyboardLoop();
 
-// バーチャルジョイスティック
+/* =====================================
+   バーチャルジョイスティック
+===================================== */
+
 const joy = $("joystick");
 const knob = $("stick-knob");
 
-joy.addEventListener("pointerdown",e=>{
+joy.addEventListener("pointerdown",event=>{
   if(!running)return;
 
-  stickPointer = e.pointerId;
-  joy.setPointerCapture(e.pointerId);
+  stickPointer = event.pointerId;
+  joy.setPointerCapture(event.pointerId);
 
-  const r = joy.getBoundingClientRect();
+  const rect = joy.getBoundingClientRect();
 
   stickOrigin = {
-    x:r.left+r.width/2,
-    y:r.top+r.height/2
+    x:rect.left+rect.width/2,
+    y:rect.top+rect.height/2
   };
 });
 
-joy.addEventListener("pointermove",e=>{
-  if(e.pointerId!==stickPointer || !running)return;
+joy.addEventListener("pointermove",event=>{
+  if(event.pointerId!==stickPointer || !running)return;
 
-  const dx = e.clientX-stickOrigin.x;
-  const dy = e.clientY-stickOrigin.y;
+  const dx = event.clientX-stickOrigin.x;
+  const dy = event.clientY-stickOrigin.y;
 
   const max = joy.clientWidth*.28;
-  const dist = Math.hypot(dx,dy);
-  const scale = Math.min(1,max/Math.max(1,dist));
+  const distance = Math.hypot(dx,dy);
+  const scale = Math.min(1,max/Math.max(1,distance));
 
   knob.style.left = `${50+dx*scale/joy.clientWidth*100}%`;
   knob.style.top = `${50+dy*scale/joy.clientHeight*100}%`;
@@ -889,6 +1083,7 @@ joy.addEventListener("pointermove",e=>{
 function releaseJoy(){
   stickPointer = null;
   stickOrigin = null;
+
   knob.style.left = "50%";
   knob.style.top = "50%";
 }
@@ -897,8 +1092,9 @@ joy.addEventListener("pointerup",releaseJoy);
 joy.addEventListener("pointercancel",releaseJoy);
 joy.addEventListener("lostpointercapture",releaseJoy);
 
-// 初期表示
-updateMedal();
+/* =====================================
+   初期化
+===================================== */
 
-// 起動時に、その日のログインボーナスを判定・付与
+updateMedal();
 checkLoginBonus();

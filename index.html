@@ -13,6 +13,8 @@
 </head>
 <body>
   <main id="app">
+
+    <!-- タイトル画面 -->
     <section id="title-screen" class="screen active">
       <div class="crown">♛</div>
       <h1>きよねこおとし</h1>
@@ -26,11 +28,13 @@
         <button id="start-button" class="gold-button">げーむすたーと</button>
         <button id="rules-button" class="dark-button">るーる</button>
         <button id="collection-button" class="dark-button">これくしょん</button>
+        <button id="settings-button" class="dark-button">せってい</button>
       </nav>
 
       <p class="title-foot">KIYONEKO OTOSHI</p>
     </section>
 
+    <!-- ゲーム画面 -->
     <section id="game-screen" class="screen">
       <header class="game-title">きよねこおとし</header>
 
@@ -92,6 +96,7 @@
       </div>
     </section>
 
+    <!-- 結果画面 -->
     <section id="result-screen" class="screen">
       <div class="crown">♛</div>
       <h1>ゲーム終了</h1>
@@ -106,12 +111,14 @@
       <button id="title-return" class="gold-button">たいとるへもどる</button>
     </section>
 
+    <!-- 共通ポップアップ -->
     <div id="modal" class="modal hidden">
       <div class="modal-window">
         <button id="modal-close" class="modal-close" aria-label="とじる">×</button>
         <div id="modal-content"></div>
       </div>
     </div>
+
   </main>
 
   <script src="game.js"></script>
