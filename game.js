@@ -31,6 +31,11 @@ const GAME_TIME = 60;
 const RELOAD_MS = 850;
 const LANE_SPEED = 25;
 const SHOT_DELAY = 200;
+// 標的の出現・配置ルール
+const INITIAL_TARGETS_PER_LANE = 3;
+const MAX_TARGETS_PER_LANE = 3;
+const MIN_TARGET_GAP = 14;
+const RESPAWN_CHANCE = 0.65;
 
 const laneEls = {
   upper: $("upper-targets"),
@@ -372,24 +377,29 @@ function renderTargets(){
   }
 }
 
+// ゲーム開始時は各レーン3体
 function seedTargets(){
   targets = [];
+  pendingSpawns = [];
 
   for(const lane of ["upper","lower"]){
-    for(let i=0;i<4;i++){
+    for(let i=0;i<INITIAL_TARGETS_PER_LANE;i++){
       let type = weightedType();
 
       if(lane==="lower" && type==="king"){
         type = weightedNonKingType();
       }
 
-      targets.push(makeTarget(lane,i*25+12.5,type));
+      const x = lane==="upper"
+        ? 15+i*35
+        : 85-i*35;
+
+      targets.push(makeTarget(lane,x,type));
     }
   }
 
   renderTargets();
 }
-
 /* =====================================
    ゲーム開始
 ===================================== */
@@ -596,37 +606,51 @@ function loop(now){
 
 
 /* =====================================
-   標的の出現位置チェック
+   標的の出現・間隔管理
 ===================================== */
 
-// 出現位置に別の標的がいる場合は出現させない
-function canSpawnAt(lane,x,excludeTargets=[]){
-  const fieldWidth = Math.max(1,$("field").clientWidth);
+// レーンの幅
+function getLaneWidth(lane){
+  return Math.max(1,laneEls[lane].clientWidth);
+}
 
-  // 標的の幅を取得
-  const targetWidth = Math.max(
+// 標的の実際の表示幅
+function getTargetWidth(target){
+  return target.el?.offsetWidth || Math.max(
     72,
     Math.min(102,window.innerWidth*.195)
   );
+}
 
-  // 標的同士に最低限の隙間を設ける
-  const gap = 12;
+// 2体の標的に必要な最小距離
+function getRequiredGap(a,b){
+  const widthA = getTargetWidth(a);
+  const widthB = getTargetWidth(b);
+
+  return (widthA+widthB)/2+MIN_TARGET_GAP;
+}
+
+// 指定位置に標的を置けるか確認
+function canSpawnAt(lane,x,excludeTargets=[]){
+  const laneWidth = getLaneWidth(lane);
+  const sample = laneEls[lane].querySelector(".target");
+  const newWidth = sample
+    ? sample.offsetWidth
+    : Math.max(72,Math.min(102,window.innerWidth*.195));
+
+  const newCenter = laneWidth*x/100;
 
   for(const other of targets){
     if(other.lane!==lane)continue;
-    if(other.defeating)continue;
     if(excludeTargets.includes(other))continue;
 
-    const otherWidth = other.el?.offsetWidth || targetWidth;
+    // 撃破アニメーション中も場所を占有する
+    if(!other.el?.isConnected)continue;
 
-    const distance = Math.abs(
-      (other.x-x)/100*fieldWidth
-    );
+    const otherCenter = laneWidth*other.x/100;
+    const required = (newWidth+getTargetWidth(other))/2+MIN_TARGET_GAP;
 
-    const requiredDistance =
-      (targetWidth+otherWidth)/2+gap;
-
-    if(distance<requiredDistance){
+    if(Math.abs(newCenter-otherCenter)<required){
       return false;
     }
   }
@@ -634,14 +658,29 @@ function canSpawnAt(lane,x,excludeTargets=[]){
   return true;
 }
 
-// 出現待ちの標的を、空間ができたら出現させる
+// 1レーンの標的数
+function getLaneTargetCount(lane){
+  return targets.filter(target=>
+    target.lane===lane &&
+    target.el?.isConnected
+  ).length;
+}
+
+// 出現待ちの標的を処理
 function processPendingSpawns(){
-  for(let i=pendingSpawns.length-1;i>=0;i--){
+  for(let i=0;i<pendingSpawns.length;){
     const spawn = pendingSpawns[i];
 
-    const spawnX = spawn.lane==="upper" ? -7 : 107;
+    // 1レーンの上限を超えない
+    if(getLaneTargetCount(spawn.lane)>=MAX_TARGETS_PER_LANE){
+      i++;
+      continue;
+    }
+
+    const spawnX = spawn.lane==="upper" ? -8 : 108;
 
     if(!canSpawnAt(spawn.lane,spawnX)){
+      i++;
       continue;
     }
 
@@ -658,6 +697,48 @@ function processPendingSpawns(){
   }
 }
 
+// 同じレーンの標的同士の間隔を維持
+function maintainLaneSpacing(lane){
+  const laneTargets = targets.filter(target=>
+    target.lane===lane &&
+    target.el?.isConnected
+  );
+
+  // 進行方向の先頭から順番に並べる
+  if(lane==="upper"){
+    laneTargets.sort((a,b)=>b.x-a.x);
+  }else{
+    laneTargets.sort((a,b)=>a.x-b.x);
+  }
+
+  for(let i=1;i<laneTargets.length;i++){
+    const front = laneTargets[i-1];
+    const current = laneTargets[i];
+
+    const laneWidth = getLaneWidth(lane);
+    const requiredPixels = getRequiredGap(front,current);
+    const requiredPercent = requiredPixels/laneWidth*100;
+
+    if(lane==="upper"){
+      const maxX = front.x-requiredPercent;
+
+      if(current.x>maxX && !current.defeating){
+        current.x=maxX;
+      }
+    }else{
+      const minX = front.x+requiredPercent;
+
+      if(current.x<minX && !current.defeating){
+        current.x=minX;
+      }
+    }
+
+    if(current.el){
+      current.el.style.left=`${current.x}%`;
+    }
+  }
+}
+
 /* =====================================
    標的の移動
 ===================================== */
@@ -666,54 +747,69 @@ function updateTargets(dt){
   const width = $("field").clientWidth;
   const step = (LANE_SPEED*dt/Math.max(1,width))*100;
 
-  for(let i=0;i<targets.length;i++){
-    const target = targets[i];
-
+  // 全標的を移動
+  for(const target of targets){
     if(target.defeating)continue;
 
-    // 王者以外の通常移動
-    target.x += target.lane==="upper" ? step : -step;
+    if(target.lane==="upper"){
+      target.x+=step;
+    }else{
+      target.x-=step;
+    }
+  }
 
-    if(target.type==="king"){
+  // 王者以外は入口が空いている場合だけ反対側へ移動
+  for(const target of targets){
+    if(target.defeating)continue;
 
-      if(target.lane==="upper" && target.x>108){
-        if(!moveKingToOtherLane(target,"lower")){
-          target.x=108;
-        }
+    if(target.type==="king")continue;
 
-      }else if(target.lane==="lower" && target.x < -8){
-        if(!moveKingToOtherLane(target,"upper")){
-          target.x=-8;
-        }
-      }
-
-    }else if(target.lane==="upper" && target.x>108){
-
-      if(canSpawnAt("upper",-7,[target])){
-        target.x=-7;
+    if(target.lane==="upper" && target.x>108){
+      if(canSpawnAt("upper",-8,[target])){
+        target.x=-8;
       }else{
         target.x=108;
       }
+    }
 
-    }else if(target.lane==="lower" && target.x < -8){
-
-      if(canSpawnAt("lower",107,[target])){
-        target.x=107;
+    if(target.lane==="lower" && target.x < -8){
+      if(canSpawnAt("lower",108,[target])){
+        target.x=108;
       }else{
         target.x=-8;
       }
     }
+  }
 
-    // 位置を画面に反映
-    if(target.el){
-      target.el.style.left = `${target.x}%`;
+  // 王者は上下のレーンを移動
+  for(const target of targets){
+    if(target.defeating || target.type!=="king")continue;
+
+    if(target.lane==="upper" && target.x>108){
+      if(!moveKingToOtherLane(target,"lower")){
+        target.x=108;
+      }
+    }else if(target.lane==="lower" && target.x < -8){
+      if(!moveKingToOtherLane(target,"upper")){
+        target.x=-8;
+      }
     }
   }
 
-  // 空いた場所があれば待機中の標的を出現させる
+  // 標的同士の間隔を確保
+  maintainLaneSpacing("upper");
+  maintainLaneSpacing("lower");
+
+  // 位置を画面に反映
+  for(const target of targets){
+    if(target.el){
+      target.el.style.left=`${target.x}%`;
+    }
+  }
+
+  // 出現可能になった標的を処理
   processPendingSpawns();
 }
-
 /* =====================================
    王者のレーン移動
 ===================================== */
@@ -725,14 +821,13 @@ function moveKingToOtherLane(king,nextLane){
     target!==king &&
     target.lane===nextLane &&
     target.type!=="king" &&
-    !target.defeating
+    !target.defeating &&
+    target.el?.isConnected
   );
 
-  if(!candidates.length){
-    return false;
-  }
+  if(candidates.length===0)return false;
 
-  // 移動先の入口に近い標的を選択
+  // 入口に近い標的を優先
   candidates.sort((a,b)=>{
     return nextLane==="lower"
       ? b.x-a.x
@@ -741,10 +836,10 @@ function moveKingToOtherLane(king,nextLane){
 
   const transferred = candidates[0];
 
-  const transferredX = oldLane==="upper" ? -7 : 107;
-  const kingX = nextLane==="lower" ? 107 : -7;
+  const transferredX = oldLane==="upper" ? -8 : 108;
+  const kingX = nextLane==="lower" ? 108 : -8;
 
-  // 両方の出現位置に十分な空間があるか確認
+  // 両方の移動先が空いていることを確認
   if(!canSpawnAt(oldLane,transferredX,[king,transferred])){
     return false;
   }
@@ -753,25 +848,28 @@ function moveKingToOtherLane(king,nextLane){
     return false;
   }
 
-  // 通常の標的を元のレーンへ移動
-  transferred.lane = oldLane;
-  transferred.x = transferredX;
+  // 通常標的を元のレーンへ
+  transferred.lane=oldLane;
+  transferred.x=transferredX;
 
   if(transferred.el){
     transferred.el.remove();
     laneEls[oldLane].appendChild(transferred.el);
-    transferred.el.style.left = `${transferred.x}%`;
+    transferred.el.style.left=`${transferred.x}%`;
   }
 
-  // 王者を次のレーンへ移動
-  king.lane = nextLane;
-  king.x = kingX;
+  // 王者を次のレーンへ
+  king.lane=nextLane;
+  king.x=kingX;
 
   if(king.el){
     king.el.remove();
     laneEls[nextLane].appendChild(king.el);
-    king.el.style.left = `${king.x}%`;
+    king.el.style.left=`${king.x}%`;
   }
+
+  maintainLaneSpacing(oldLane);
+  maintainLaneSpacing(nextLane);
 
   return true;
 }
@@ -943,28 +1041,29 @@ function resolveShot(target){
 
 
 function defeatTarget(target){
-  const reward = assets[target.type].reward;
-  const lane = target.lane;
+  if(target.defeating)return;
 
-  medal += reward;
+  const reward=assets[target.type].reward;
+  const lane=target.lane;
+
+  medal+=reward;
   defeated++;
 
   if(!save.collection.includes(target.type)){
     save.collection.push(target.type);
   }
 
-  save.medals = medal;
+  save.medals=medal;
 
   persist();
   updateMedal();
 
-  // 撃破アニメーション
-  target.defeating = true;
+  target.defeating=true;
   target.el?.classList.remove("hit");
   target.el?.classList.add("defeated");
 
   setTimeout(()=>{
-    const index = targets.findIndex(item=>item.uid===target.uid);
+    const index=targets.findIndex(item=>item.uid===target.uid);
 
     if(index!==-1){
       targets.splice(index,1);
@@ -972,17 +1071,18 @@ function defeatTarget(target){
 
     target.el?.remove();
 
-    // 新しい標的を出現待ちリストに追加
-    const newType = lane==="upper"
-      ? weightedType()
-      : weightedNonKingType();
+    // 毎回補充するのではなく、一定確率で補充候補にする
+    if(Math.random()<RESPAWN_CHANCE){
+      const type=lane==="upper"
+        ? weightedType()
+        : weightedNonKingType();
 
-    pendingSpawns.push({
-      lane,
-      type:newType
-    });
+      pendingSpawns.push({
+        lane,
+        type
+      });
+    }
 
-    // 出現可能ならすぐ出現させる
     processPendingSpawns();
 
   },500);
