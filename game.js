@@ -1420,10 +1420,12 @@ function openCollection(){
     const got = save.collection.includes(id);
 
     return `
-${got
-  ? `<img src="assets/images/${data.image}" alt="${data.name}">`
-  : `<div class="collection-mystery">？</div>`
-}
+      <div class="collection-card ${got ? "" : "locked"}">
+        ${
+          got
+            ? `<img src="assets/images/${data.image}" alt="${data.name}">`
+            : `<div class="collection-mystery">？</div>`
+        }
         <div class="name">${got ? data.name : "？？？"}</div>
       </div>
     `;
@@ -1437,7 +1439,6 @@ ${got
     </p>
   `);
 }
-
 /* =====================================
    ボタン操作
 ===================================== */
