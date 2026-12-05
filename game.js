@@ -1044,7 +1044,7 @@ function createTargetElement(target){
 el.style.top = target.lane==="upper"
   ? (
       window.matchMedia("(max-width: 600px)").matches
-     ? "calc(50% - 25px)"
+     ? "calc(50% - 15px)"
         : "50%"
     )
   :"calc(50% + 10px)";
