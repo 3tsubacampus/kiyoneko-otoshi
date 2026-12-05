@@ -1042,8 +1042,12 @@ function createTargetElement(target){
   el.className = `target ${target.type==="king" ? "king" : ""}`;
   el.style.left = `${target.x}%`;
 el.style.top = target.lane==="upper"
-    ? "calc(50% + 10px)"
-    :"calc(50% + 10px)";
+  ? (
+      window.matchMedia("(max-width: 600px)").matches
+        ? "calc(50% - 70px)"
+        : "50%"
+    )
+  :"calc(50% + 10px)";
   el.dataset.uid = target.uid;
   el.innerHTML = `
     <img src="assets/images/${data.image}" alt="${data.name}">
@@ -1226,8 +1230,12 @@ function moveKingToOtherLane(king,nextLane){
     king.el.remove();
     laneEls[nextLane].appendChild(king.el);
     king.el.style.left = `${king.x}%`;
-    king.el.style.top = nextLane==="upper"
-  ? "calc(50% + 90px)"
+king.el.style.top = nextLane==="upper"
+  ? (
+      window.matchMedia("(max-width: 600px)").matches
+        ? "calc(50% - 70px)"
+        : "calc(50% + 90px)"
+    )
   : "50%";
   }
 
