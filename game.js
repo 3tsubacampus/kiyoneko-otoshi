@@ -34,9 +34,9 @@ const RELOAD_MS = 850;
 const LANE_SPEED = 25;
 const SHOT_DELAY = 200;
 
-const INITIAL_TARGETS_PER_LANE = 3;
-const MAX_TARGETS_PER_LANE = 3;
-const MIN_TARGET_GAP = 2;
+const INITIAL_TARGETS_PER_LANE = 4;
+const MAX_TARGETS_PER_LANE = 5;
+const MIN_TARGET_GAP = 1.5;
 
 const SPAWN_X = {
   upper: -8,
