@@ -636,46 +636,14 @@ function maintainAllLanePopulations(){
 ===================================== */
 
 function moveKingToOtherLane(king,nextLane){
-  const oldLane = king.lane;
-
-  const candidates = targets.filter(target=>
-    target!==king &&
-    target.lane===nextLane &&
-    target.type!=="king" &&
-    !target.defeating &&
-    target.el?.isConnected
-  );
-
-  if(candidates.length===0)return false;
-
-  candidates.sort((a,b)=>{
-    return nextLane==="lower"
-      ? b.x-a.x
-      : a.x-b.x;
-  });
-
-  const transferred = candidates[0];
-
-  const transferredX = SPAWN_X[oldLane];
+  // 移動先の出現位置に空きがなければ、移動を待つ
   const kingX = SPAWN_X[nextLane];
 
-  if(!canSpawnAt(oldLane,transferredX,[king,transferred])){
+  if(!canSpawnAt(nextLane,kingX,[king])){
     return false;
   }
 
-  if(!canSpawnAt(nextLane,kingX,[king,transferred])){
-    return false;
-  }
-
-  transferred.lane = oldLane;
-  transferred.x = transferredX;
-
-  if(transferred.el){
-    transferred.el.remove();
-    laneEls[oldLane].appendChild(transferred.el);
-    transferred.el.style.left = `${transferred.x}%`;
-  }
-
+  // 絶対王者だけを移動させる
   king.lane = nextLane;
   king.x = kingX;
 
@@ -687,7 +655,6 @@ function moveKingToOtherLane(king,nextLane){
 
   return true;
 }
-
 /* =====================================
    標的の移動
 ===================================== */
