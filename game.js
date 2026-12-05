@@ -70,6 +70,7 @@ let timerAccumulator = 0;
 let raf = 0;
 let countdownRaf = 0;
 let reloadTimer = 0;
+let pendingKingSpawns = 0;
 
 let reloadRemaining = 0;
 let reloadEndTime = 0;
@@ -620,15 +621,17 @@ function maintainLanePopulation(lane){
     return;
   }
 
-  const target = makeTarget(lane,spawnX);
+  let target;
+
+  if(lane==="upper" && pendingKingSpawns>0){
+    target = makeTarget(lane,spawnX,"king");
+    pendingKingSpawns--;
+  }else{
+    target = makeTarget(lane,spawnX);
+  }
 
   targets.push(target);
   createTargetElement(target);
-}
-
-function maintainAllLanePopulations(){
-  maintainLanePopulation("upper");
-  maintainLanePopulation("lower");
 }
 
 /* =====================================
@@ -1528,6 +1531,9 @@ $("modal-content").addEventListener("click",event=>{
   }else if(action==="execute-reset"){
     executeReset();
   }
+  $("game-header").addEventListener("click",()=>{
+  pendingKingSpawns++;
+});
 });
 
 /* =====================================
