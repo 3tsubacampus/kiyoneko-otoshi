@@ -492,6 +492,8 @@ function renderTargets(){
 function seedTargets(){
   targets = [];
 
+  const positions = [12, 37, 63, 88];
+
   for(const lane of ["upper","lower"]){
     for(let i=0;i<INITIAL_TARGETS_PER_LANE;i++){
       let type = weightedType();
@@ -501,8 +503,8 @@ function seedTargets(){
       }
 
       const x = lane==="upper"
-        ? 15+i*35
-        : 85-i*35;
+        ? positions[i]
+        : positions[positions.length-1-i];
 
       targets.push(makeTarget(lane,x,type));
     }
