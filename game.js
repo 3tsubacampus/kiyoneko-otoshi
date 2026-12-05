@@ -14,6 +14,30 @@ const assets = {
 };
 
 const SAVE_KEY = "kiyonekoOtoshiSaveV1";
+const SOUND_SETTINGS_KEY = "kiyonekoOtoshiSoundSettingsV1";
+
+const soundSettings = loadSoundSettings();
+
+function loadSoundSettings(){
+  try{
+    const data = JSON.parse(localStorage.getItem(SOUND_SETTINGS_KEY));
+
+    return {
+      bgm: Math.max(0,Math.min(1,Number(data?.bgm ?? .55))),
+      se: Math.max(0,Math.min(1,Number(data?.se ?? .75)))
+    };
+  }catch{
+    return {bgm:.55,se:.75};
+  }
+}
+
+function saveSoundSettings(){
+  localStorage.setItem(SOUND_SETTINGS_KEY,JSON.stringify(soundSettings));
+}
+
+function applySoundSettings(){
+  bgm.volume = soundSettings.bgm;
+}
 const LOGIN_BONUS = 10;
 
 const SE = {
@@ -45,7 +69,6 @@ const laneEls = {
 const bgm = new Audio(BGM_PATH);
 bgm.preload = "auto";
 bgm.loop = false;
-bgm.volume = 0.55;
 
 let save = loadSave();
 let targets = [];
@@ -170,6 +193,38 @@ function openSettings(){
     <h2>せってい</h2>
 
     <div class="settings-content">
+      <div class="volume-settings">
+        <div class="volume-control">
+          <label for="bgm-volume">BGM音量</label>
+          <div class="volume-value">
+            <input
+              id="bgm-volume"
+              type="range"
+              min="0"
+              max="100"
+              value="${Math.round(soundSettings.bgm*100)}"
+            >
+            <strong id="bgm-volume-value">${Math.round(soundSettings.bgm*100)}%</strong>
+          </div>
+        </div>
+
+        <div class="volume-control">
+          <label for="se-volume">SE音量</label>
+          <div class="volume-value">
+            <input
+              id="se-volume"
+              type="range"
+              min="0"
+              max="100"
+              value="${Math.round(soundSettings.se*100)}"
+            >
+            <strong id="se-volume-value">${Math.round(soundSettings.se*100)}%</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-divider"></div>
+
       <p>ゲームのデータをリセットできます。</p>
       <p class="settings-description">
         メダル・コレクション・ログインボーナスの記録が初期状態に戻ります。
@@ -186,62 +241,13 @@ function openSettings(){
     </div>
   `);
 }
-
-function openResetConfirmation(){
-  openModal(`
-    <h2>データリセット</h2>
-
-    <div class="reset-confirm">
-      <p class="reset-warning">本当にリセットしますか？</p>
-      <p>以下のデータがすべて消去されます。</p>
-      <ul>
-        <li>所持メダル</li>
-        <li>コレクション</li>
-        <li>ログインボーナスの記録</li>
-      </ul>
-      <p class="reset-after">
-        リセット後はメダル10枚からスタートします。
-      </p>
-
-      <div class="reset-buttons">
-        <button class="dark-button" data-action="cancel-reset">やめる</button>
-        <button class="danger-button" data-action="execute-reset">はい、リセットする</button>
-      </div>
-    </div>
-  `);
-}
-
-function executeReset(){
-  // リセットした当日のログインボーナスは受け取り済みにする。
-  // これにより、リセット直後に10枚が二重付与されない。
-  save = {
-    medals: LOGIN_BONUS,
-    collection: [],
-    lastLoginDate: getLocalDateKey()
-  };
-
-  medal = LOGIN_BONUS;
-
-  persist();
-  updateMedal();
-
-  openModal(`
-    <div class="reset-complete">
-      <h2>リセット完了</h2>
-      <p>ゲームデータを初期状態に戻しました。</p>
-      <div class="login-bonus-medal">10</div>
-      <p>メダル10枚からスタートできます。</p>
-    </div>
-  `);
-}
-
 /* =====================================
    サウンド
 ===================================== */
 
 function playSE(name){
   const audio = new Audio(SE[name]);
-  audio.volume = .75;
+  audio.volume = soundSettings.se;
   audio.play().catch(()=>{});
   return audio;
 }
@@ -249,7 +255,7 @@ function playSE(name){
 function playStartSE(){
   return new Promise((resolve)=>{
     const audio = new Audio(SE.start);
-    audio.volume = .75;
+    audio.volume = soundSettings.se;
 
     let finished = false;
 
@@ -412,7 +418,9 @@ async function startGame(){
 
   starting = true;
   gameEnded = false;
-
+paused = false;
+reloadRemaining = 0;
+$("final-countdown").classList.add("hidden");
   $("start-button").disabled = true;
 
   if(reloadTimer){
@@ -469,7 +477,7 @@ timeExpired = false;
   updateAim();
 
   bgm.pause();
-
+applySoundSettings();
   try {
     if(bgm.readyState<1){
       await new Promise(resolve=>{
@@ -529,7 +537,111 @@ function beginCountdown(){
 
   countdownRaf = requestAnimationFrame(updateCountdown);
 }
+/* =====================================
+   ポーズ
+===================================== */
 
+let paused = false;
+let reloadRemaining = 0;
+let reloadEndTime = 0;
+
+function openPause(){
+  if(!running || paused)return;
+
+  paused = true;
+  running = false;
+
+  cancelAnimationFrame(raf);
+
+  bgm.pause();
+
+  if(reloadTimer){
+    clearTimeout(reloadTimer);
+    reloadRemaining = Math.max(0,reloadEndTime-Date.now());
+    clearTimeout(reloadTimer);
+    reloadTimer = 0;
+  }
+
+  openPauseModal();
+}
+
+function openPauseModal(){
+  openModal(`
+    <h2>ポーズ</h2>
+
+    <div class="pause-content">
+      <div class="volume-settings">
+        <div class="volume-control">
+          <label for="bgm-volume">BGM音量</label>
+          <div class="volume-value">
+            <input
+              id="bgm-volume"
+              type="range"
+              min="0"
+              max="100"
+              value="${Math.round(soundSettings.bgm*100)}"
+            >
+            <strong id="bgm-volume-value">${Math.round(soundSettings.bgm*100)}%</strong>
+          </div>
+        </div>
+
+        <div class="volume-control">
+          <label for="se-volume">SE音量</label>
+          <div class="volume-value">
+            <input
+              id="se-volume"
+              type="range"
+              min="0"
+              max="100"
+              value="${Math.round(soundSettings.se*100)}"
+            >
+            <strong id="se-volume-value">${Math.round(soundSettings.se*100)}%</strong>
+          </div>
+        </div>
+      </div>
+
+      <button class="gold-button resume-button" data-action="resume-game">
+        ゲーム再開
+      </button>
+    </div>
+  `);
+}
+
+function resumeGame(){
+  if(!paused)return;
+
+  paused = false;
+  closeModal();
+
+  if(gameEnded || timeExpired)return;
+
+  if(reloadRemaining>0){
+    const wait = reloadRemaining;
+    reloadRemaining = 0;
+
+    reloadEndTime = Date.now()+wait;
+
+    reloadEndTime = Date.now()+RELOAD_MS;
+    reloadTimer = window.setTimeout(()=>{
+      loaded = true;
+      reloading = false;
+      reloadTimer = 0;
+
+      $("reload-button").disabled = false;
+      $("reload-state").textContent = "";
+      $("ammo-state").textContent =
+        medal>0 ? "たまがはいっているよ" : "めだるがたりないよ";
+    },wait);
+  }
+
+  if(bgm.currentTime>0){
+    bgm.play().catch(()=>{});
+  }
+
+  running = true;
+  lastFrame = performance.now();
+  raf = requestAnimationFrame(loop);
+}
 /* =====================================
    ゲーム進行・終了
 ===================================== */
@@ -588,7 +700,12 @@ function loop(now){
 
     remaining = Math.max(0,remaining-ticks);
     $("time-left").textContent = String(remaining);
-
+if(remaining<=3 && remaining>0){
+  $("final-countdown-number").textContent = String(remaining);
+  $("final-countdown").classList.remove("hidden");
+}else{
+  $("final-countdown").classList.add("hidden");
+}
     if(remaining===0){
       timeExpired = true;
       running = false;
@@ -596,6 +713,7 @@ function loop(now){
 
       if(pendingShots===0){
         endGame();
+        $("final-countdown").classList.add("hidden");
       }
       return;
     }
@@ -914,18 +1032,21 @@ function findTargetAtAim(){
   let bestDist = Infinity;
 
   const fieldWidth = $("field").clientWidth;
-  const hitRange = Math.max(.075,28/Math.max(1,fieldWidth));
+  const baseHitRange = Math.max(.075,28/Math.max(1,fieldWidth));
 
   for(const target of candidates){
     const dist = Math.abs(target.x/100-aim.x);
+    const hitRange = target.type==="king"
+      ? baseHitRange*.8
+      : baseHitRange;
 
-    if(dist<bestDist){
+    if(dist<bestDist && dist<hitRange){
       best = target;
       bestDist = dist;
     }
   }
 
-  return bestDist<hitRange ? best : null;
+  return best;
 }
 
 function targetElementCenter(target){
@@ -1130,9 +1251,13 @@ function openModal(html){
 }
 
 function closeModal(){
+  if(paused){
+    resumeGame();
+    return;
+  }
+
   $("modal").classList.add("hidden");
 }
-
 function openRules(){
   openModal(`
     <h2>ルール</h2>
@@ -1181,7 +1306,7 @@ $("start-button").addEventListener("click",startGame);
 $("rules-button").addEventListener("click",openRules);
 $("collection-button").addEventListener("click",openCollection);
 $("settings-button").addEventListener("click",openSettings);
-
+$("pause-button").addEventListener("click",openPause);
 $("modal-close").addEventListener("click",closeModal);
 
 $("modal").addEventListener("click",event=>{
@@ -1196,7 +1321,10 @@ $("modal-content").addEventListener("click",event=>{
   if(!button)return;
 
   const action = button.dataset.action;
-
+if(action==="resume-game"){
+  resumeGame();
+  return;
+}
   if(action==="confirm-reset"){
     openResetConfirmation();
   }else if(action==="cancel-reset"){
@@ -1205,7 +1333,23 @@ $("modal-content").addEventListener("click",event=>{
     executeReset();
   }
 });
+// 音量スライダー
+$("modal-content").addEventListener("input",event=>{
+  const input = event.target;
 
+  if(input.id==="bgm-volume"){
+    soundSettings.bgm = Number(input.value)/100;
+    $("bgm-volume-value").textContent = `${input.value}%`;
+    applySoundSettings();
+    saveSoundSettings();
+  }
+
+  if(input.id==="se-volume"){
+    soundSettings.se = Number(input.value)/100;
+    $("se-volume-value").textContent = `${input.value}%`;
+    saveSoundSettings();
+  }
+});
 // 射撃・リロード
 $("fire-button").addEventListener("pointerdown",event=>{
   event.preventDefault();
@@ -1318,5 +1462,6 @@ joy.addEventListener("lostpointercapture",releaseJoy);
    初期化
 ===================================== */
 
+applySoundSettings();
 updateMedal();
 checkLoginBonus();

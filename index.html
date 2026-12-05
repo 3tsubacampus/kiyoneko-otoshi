@@ -36,7 +36,10 @@
 
     <!-- ゲーム画面 -->
     <section id="game-screen" class="screen">
-      <header class="game-title">きよねこおとし</header>
+      <header class="game-header">
+  <div class="game-title">きよねこおとし</div>
+  <button id="pause-button" class="pause-button" aria-label="ポーズ">Ⅱ</button>
+</header>
 
       <div class="statusbar">
         <div class="status-chip">
@@ -67,6 +70,9 @@
         <div id="countdown-overlay" class="countdown-overlay hidden" aria-live="assertive">
           <span id="countdown-number">3</span>
         </div>
+        <div id="final-countdown" class="final-countdown hidden" aria-live="assertive">
+  <span id="final-countdown-number">3</span>
+</div>
       </section>
 
       <section class="controls">

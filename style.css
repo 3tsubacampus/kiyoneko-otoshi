@@ -53,6 +53,7 @@ button:disabled{
 .screen.active{
   display:flex;
 }
+
 #title-screen,#result-screen{
   justify-content:center;
   text-align:center;
@@ -66,7 +67,6 @@ button:disabled{
   padding-bottom:8px;
   gap:clamp(3px,0.8vh,8px);
 }
-
 
 .crown{
   font-size:clamp(26px,6vh,48px);
@@ -93,7 +93,6 @@ h1{
 
 /* =====================================
    タイトル画像
-   画像の外周を切り取り、枠線を見えにくくする
 ===================================== */
 
 .title-emblem{
@@ -107,6 +106,7 @@ h1{
   flex:0 1 auto;
   overflow:hidden;
   position:relative;
+  animation:title-sway 2s ease-in-out infinite;
 }
 
 .title-emblem img{
@@ -119,13 +119,20 @@ h1{
   pointer-events:none;
 }
 
+/* 回転速度：約3倍 */
 .title-emblem.spinning img{
-  animation:title-spin .22s linear infinite;
+  animation:title-spin .073333s linear infinite;
 }
 
 @keyframes title-spin{
   from{transform:rotate(0deg)}
   to{transform:rotate(360deg)}
+}
+
+/* 左右にゆっくり揺れる */
+@keyframes title-sway{
+  0%,100%{transform:rotate(-4deg)}
+  50%{transform:rotate(4deg)}
 }
 
 /* =====================================
@@ -181,8 +188,21 @@ h1{
 }
 
 /* =====================================
-   ゲーム画面
+   ゲーム画面ヘッダー
 ===================================== */
+
+.game-header{
+  position:relative;
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:38px;
+}
+
+.game-header .game-title{
+  flex:1;
+}
 
 .game-title{
   font-size:clamp(19px,5vw,27px);
@@ -193,6 +213,30 @@ h1{
   padding:1px 0 7px;
   text-shadow:0 2px 0 #4a1514;
 }
+
+.pause-button{
+  position:absolute;
+  right:0;
+  top:50%;
+  transform:translateY(-50%);
+  width:36px;
+  height:32px;
+  border:1px solid var(--gold);
+  border-radius:6px;
+  background:linear-gradient(#492024,#21090d);
+  color:var(--gold2);
+  font-size:17px;
+  font-weight:bold;
+  box-shadow:inset 0 1px #a45b4a;
+}
+
+.pause-button:active{
+  transform:translateY(calc(-50% + 2px));
+}
+
+/* =====================================
+   ステータス
+===================================== */
 
 .statusbar{
   width:100%;
@@ -307,6 +351,12 @@ h1{
   gap:1px;
   filter:drop-shadow(0 4px 3px #000);
   transform-origin:center bottom;
+}
+
+/* 王者は通常サイズの80% */
+.target.king{
+  width:clamp(57.6px,15.6vw,81.6px);
+  height:65.6%;
 }
 
 .target img{
@@ -497,6 +547,28 @@ h1{
   }
 }
 
+/* 残り3秒のカウントダウン */
+.final-countdown{
+  position:absolute;
+  inset:0;
+  z-index:11;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  pointer-events:none;
+}
+
+.final-countdown.hidden{
+  display:none;
+}
+
+.final-countdown span{
+  font:bold clamp(100px,32vw,180px) Georgia,serif;
+  color:#fff1c0;
+  opacity:.5;
+  text-shadow:0 3px 12px #000;
+}
+
 /* =====================================
    操作ボタン
 ===================================== */
@@ -665,6 +737,58 @@ h1{
   color:var(--gold2);
   font-size:22px;
   margin:3px 0 16px;
+}
+
+/* =====================================
+   音量設定
+===================================== */
+
+.volume-settings{
+  display:grid;
+  gap:20px;
+  margin:18px 0;
+  text-align:left;
+}
+
+.volume-control label{
+  display:block;
+  margin-bottom:8px;
+  color:var(--gold2);
+  font-size:14px;
+}
+
+.volume-value{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+
+.volume-value input{
+  flex:1;
+  min-width:0;
+  accent-color:var(--gold);
+}
+
+.volume-value strong{
+  width:45px;
+  color:#ffe08b;
+  text-align:right;
+  font-size:13px;
+}
+
+.settings-divider{
+  height:1px;
+  margin:22px 0;
+  background:#76552c;
+}
+
+.pause-content{
+  text-align:center;
+}
+
+.resume-button{
+  width:100%;
+  margin-top:10px;
 }
 
 /* =====================================
@@ -889,10 +1013,10 @@ h1{
     gap:5px;
   }
 
-.title-emblem{
-  width:min(58vw,34vh,280px);
-  height:min(58vw,34vh,280px);
-}
+  .title-emblem{
+    width:min(58vw,34vh,280px);
+    height:min(58vw,34vh,280px);
+  }
 
   .controls{
     padding:5px 0;
