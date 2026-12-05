@@ -54,6 +54,7 @@ bgm.loop = true;
 
 let save = loadSave();
 let targets = [];
+let collectionScreenOpen = false;
 
 let medal = Number(save.medals ?? 0);
 let remaining = GAME_TIME;
@@ -1405,6 +1406,12 @@ function openModal(html){
 }
 
 function closeModal(){
+  if(collectionScreenOpen){
+  save.newCollection = [];
+  collectionScreenOpen = false;
+  persist();
+  updateCollectionNotification();
+}
   if(paused){
     resumeGame();
     return;
@@ -1435,13 +1442,9 @@ function openRules(){
 }
 
 function openCollection(){
-  // コレクションを開いた時点で新規獲得通知を消す
-  save.newCollection = [];
-  persist();
-  updateCollectionNotification();
-
   const cards = Object.entries(assets).map(([id,data])=>{
     const got = save.collection.includes(id);
+    const isNew = save.newCollection.includes(id);
 
     return `
       <div
@@ -1450,13 +1453,20 @@ function openCollection(){
       >
         ${
           got
-            ? `<img src="assets/images/${data.image}" alt="${data.name}">`
+            ? `
+              <div class="collection-image-wrap">
+                <img src="assets/images/${data.image}" alt="${data.name}">
+                ${isNew ? `<span class="collection-new-mark">！</span>` : ""}
+              </div>
+            `
             : `<div class="collection-mystery">？</div>`
         }
         <div class="name">${got ? data.name : "？？？"}</div>
       </div>
     `;
   }).join("");
+
+  collectionScreenOpen = true;
 
   openModal(`
     <h2>これくしょん</h2>
@@ -1471,6 +1481,19 @@ function showCollectionPreview(id){
 
   const data = assets[id];
   if(!data)return;
+
+  // 拡大表示したアイテムの新着通知だけ消す
+  save.newCollection = save.newCollection.filter(item=>item!==id);
+  persist();
+  updateCollectionNotification();
+
+  // コレクション画面上の通知も即時更新
+  const card = $("modal-content").querySelector(
+    `[data-collection-id="${id}"]`
+  );
+
+  const mark = card?.querySelector(".collection-new-mark");
+  if(mark)mark.remove();
 
   const preview = document.createElement("div");
   preview.className = "collection-preview";

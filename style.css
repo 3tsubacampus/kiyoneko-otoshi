@@ -1246,3 +1246,28 @@ h1{
   font-size:30px;
   cursor:pointer;
 }
+/* コレクション画像と新着マーク */
+.collection-image-wrap{
+  position:relative;
+  width:100%;
+}
+
+.collection-new-mark{
+  position:absolute;
+  top:-5px;
+  right:-3px;
+  width:23px;
+  height:23px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:50%;
+  background:#e52b25;
+  border:2px solid #ffe4a0;
+  color:#fff;
+  font-size:15px;
+  font-weight:bold;
+  line-height:1;
+  box-shadow:0 2px 6px #000;
+  z-index:2;
+}
