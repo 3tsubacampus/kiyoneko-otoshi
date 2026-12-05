@@ -1233,7 +1233,7 @@ function moveKingToOtherLane(king,nextLane){
 king.el.style.top = nextLane==="upper"
   ? (
       window.matchMedia("(max-width: 600px)").matches
-        ? "calc(50% - 70px)"
+        ? "calc(50% - 50px)"
         : "calc(50% + 90px)"
     )
   : "50%";
