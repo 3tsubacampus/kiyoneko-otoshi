@@ -1693,6 +1693,6 @@ canvas,
 /* スマホ版のみ上段の的を上に調整 */
 @media (max-width: 600px){
   #upper-targets .target{
-    top:calc(50% - 30px) !important;
+    top:calc(50% - 70px) !important;
   }
 }
