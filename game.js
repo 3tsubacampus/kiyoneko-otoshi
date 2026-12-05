@@ -611,6 +611,8 @@ function getLaneTargetCount(lane){
 */
 
 function maintainLanePopulation(lane){
+    maintainLanePopulation("upper");
+  maintainLanePopulation("lower");
   if(getLaneTargetCount(lane)>=MAX_TARGETS_PER_LANE){
     return;
   }
