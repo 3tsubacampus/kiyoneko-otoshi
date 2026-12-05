@@ -34,10 +34,10 @@ button:disabled{
 #app{
   width:100%;
   height:100dvh;
-  min-height:440px;
+  min-height:0;
   display:flex;
   justify-content:center;
-    touch-action:manipulation;
+  touch-action:manipulation;
   background:radial-gradient(
     ellipse at 50% 25%,
     #4a1115 0,
@@ -50,6 +50,7 @@ button:disabled{
   display:none;
   width:min(100%,520px);
   height:100%;
+  min-height:0;
   max-height:100dvh;
   padding:clamp(10px,2.5vh,22px);
   flex-direction:column;
@@ -289,89 +290,150 @@ h1{
    盤面・レーン
 ===================================== */
 
+
+
+/* =====================================
+   射的屋台の盤面
+===================================== */
+
 #field{
   position:relative;
   width:100%;
-  flex:1;
-  min-height:210px;
-  max-height:calc(100% - 210px);
+  flex:1 1 0;
+  min-height:0;
+  max-height:none;
+  height:auto;
   border:3px ridge #9d773e;
   border-radius:9px;
   overflow:hidden;
-background:linear-gradient(
-  180deg,
-  #80605c,
-  #704b48 49%,
-  #603d3b 50%,
-  #79514d
-);
-  box-shadow:inset 0 0 28px #000;
+    background:linear-gradient(180deg,#3b171d,#170607);
+  box-shadow:0 3px 8px rgba(0,0,0,.6);
 }
 
-.lane{
-  position:absolute;
-  left:0;
-  width:100%;
-  height:49%;
-  overflow:hidden;
-background:linear-gradient(
-  180deg,
-  #89615d,
-  #79514d 18%,
-  #704b48 78%,
-  #806044 79%,
-  #704b48 87%,
-  #593735
-);
-}
-
-#upper-lane{
-  top:0;
-  border-bottom:3px solid #a27b3e;
-}
-
-#lower-lane{
-  bottom:0;
-  border-top:3px solid #a27b3e;
-}
-
-.lane:before{
+/* 屋台上部の看板・梁 */
+#field::before{
   content:"";
   position:absolute;
-  inset:15% 0 20%;
-  background:repeating-linear-gradient(
-    90deg,
-    transparent 0 23%,
-    #d4ad6030 23.3% 23.8%,
-    transparent 24% 25%
+  z-index:5;
+  top:0;
+  left:0;
+  right:0;
+  height:19px;
+  background:linear-gradient(
+    180deg,
+    #f0d18a 0%,
+    #a77b36 18%,
+    #54232a 42%,
+    #321116 100%
   );
-  pointer-events:none;
+  border-bottom:2px solid #d6ad55;
+  box-shadow:0 3px 7px rgba(0,0,0,.65);
 }
 
-.lane-label{
+/* 手前の射的カウンター */
+#field::after{
+  content:"";
+  position:absolute;
+  z-index:5;
+  left:0;
+  right:0;
+  bottom:0;
+  height:15px;
+  background:linear-gradient(
+    180deg,
+    #d6ad55 0%,
+    #75451f 18%,
+    #40191c 45%,
+    #1d090b 100%
+  );
+  border-top:2px solid #e2c17a;
+  box-shadow:0 -3px 8px rgba(0,0,0,.6);
+}
+
+/* 屋台奥の棚と壁 */
+.stall-rack{
   position:absolute;
   z-index:1;
+  top:19px;
+  bottom:15px;
+  left:0;
+  right:0;
+  background:linear-gradient(180deg,#49232a,#704047 55%,#82564d);
+  box-shadow:none;
+}
+
+/* 景品を置く棚板 */
+.stall-shelf{
+  position:absolute;
+  left:-12px;
+  right:-12px;
+  height:12px;
+  background:linear-gradient(
+    180deg,
+    #e0bd77 0%,
+    #a77b45 25%,
+    #694022 75%,
+    #321116 100%
+  );
+  border-top:2px solid #f0d18a;
+  box-shadow:
+    0 4px 5px rgba(0,0,0,.65),
+    inset 0 1px 2px #fff0bd;
+}
+
+/* 上段の棚 */
+.shelf-upper{
+  top:40%;
+}
+
+/* 下段の棚 */
+.shelf-lower{
+  top:80%;
+}
+
+/* 景品が流れるレーン */
+.lane{
+  position:absolute;
+  z-index:2;
+  left:0;
+  width:100%;
+  height:50%;
+  overflow:visible;
+  background:transparent;
+}
+
+/* 上段・下段の位置 */
+#upper-lane{top:68px}
+#lower-lane{bottom:12px}
+
+/* 以前の台形背景は使用しない */
+.lane:before{
+  display:none;
+}
+
+/* 景品 */
+.targets{
+  position:absolute;
+  z-index:3;
+  inset:0;
+}
+
+/* 以前のレーン上の線は非表示 */
+.lane-track{
+  display:none;
+}
+
+/* レーン表示 */
+.lane-label{
+  position:absolute;
+  z-index:4;
   left:7px;
-  top:5px;
+  top:22px;
   color:#e0bd77;
   font-size:10px;
   opacity:.75;
 }
 
-.lane-track{
-  position:absolute;
-  left:0;
-  right:0;
-  bottom:17%;
-  height:8px;
-  background:linear-gradient(#d4b36c,#5b351c);
-  box-shadow:0 3px 5px #000;
-}
-
-.targets{
-  position:absolute;
-  inset:0;
-}
 
 /* =====================================
    標的
@@ -802,6 +864,13 @@ background:linear-gradient(
   min-height:20px;
   font-size:10px;
   color:#d9bd83;
+}
+/* ゲーム画面の各パーツの高さを確保 */
+#game-screen > .game-header,
+#game-screen > .statusbar,
+#game-screen > .controls,
+#game-screen > .ammo-line{
+  flex-shrink:0;
 }
 
 #reload-state{
@@ -1584,5 +1653,9 @@ canvas,
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+.controls,
+.controls * {
   touch-action: none;
 }

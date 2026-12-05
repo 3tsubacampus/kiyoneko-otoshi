@@ -1020,8 +1020,10 @@ function createTargetElement(target){
 
   el.className = `target ${target.type==="king" ? "king" : ""}`;
   el.style.left = `${target.x}%`;
+  el.style.top = target.lane==="upper"
+    ? "calc(50% + 10x)"
+    :"calc(50% +  10px)";
   el.dataset.uid = target.uid;
-
   el.innerHTML = `
     <img src="assets/images/${data.image}" alt="${data.name}">
     <span class="hp">${target.hp}/${data.hp}</span>
@@ -1202,6 +1204,9 @@ function moveKingToOtherLane(king,nextLane){
     king.el.remove();
     laneEls[nextLane].appendChild(king.el);
     king.el.style.left = `${king.x}%`;
+    king.el.style.top = nextLane==="upper"
+  ? "calc(50% + 90px)"
+  : "50%";
   }
 
   return true;
@@ -1329,9 +1334,8 @@ function findTargetAtAim(){
 
 function targetElementCenter(target){
   return {
-    x:target.x/100*$("field").clientWidth,
     y:target.lane==="upper"
-      ? $("field").clientHeight*.25
+      ? $("field").clientHeight*.25 + 90
       : $("field").clientHeight*.75
   };
 }
