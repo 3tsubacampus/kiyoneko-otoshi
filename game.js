@@ -611,8 +611,6 @@ function getLaneTargetCount(lane){
 */
 
 function maintainLanePopulation(lane){
-    maintainLanePopulation("upper");
-  maintainLanePopulation("lower");
   if(getLaneTargetCount(lane)>=MAX_TARGETS_PER_LANE){
     return;
   }
@@ -635,7 +633,10 @@ function maintainLanePopulation(lane){
   targets.push(target);
   createTargetElement(target);
 }
-
+function maintainAllLanePopulations(){
+  maintainLanePopulation("upper");
+  maintainLanePopulation("lower");
+}
 /* =====================================
    王者のレーン移動
 ===================================== */
