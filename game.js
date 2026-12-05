@@ -36,8 +36,12 @@ const SHOT_DELAY = 200;
 
 const INITIAL_TARGETS_PER_LANE = 3;
 const MAX_TARGETS_PER_LANE = 3;
-const MIN_TARGET_GAP = 14;
-const RESPAWN_CHANCE = 1.0;
+const MIN_TARGET_GAP = 2;
+
+const SPAWN_X = {
+  upper: -8,
+  lower: 108
+};
 
 const laneEls = {
   upper: $("upper-targets"),
@@ -50,7 +54,6 @@ bgm.loop = true;
 
 let save = loadSave();
 let targets = [];
-let pendingSpawns = [];
 
 let medal = Number(save.medals ?? 0);
 let remaining = GAME_TIME;
@@ -69,7 +72,6 @@ let reloadTimer = 0;
 
 let reloadRemaining = 0;
 let reloadEndTime = 0;
-let bgmWasPlaying = false;
 let finishDelayElapsed = false;
 let finishTimer = 0;
 
@@ -143,10 +145,12 @@ function playStartSE(){
     audio.volume = soundSettings.se;
 
     let finished = false;
+    let fallback = 0;
 
     const finish = ()=>{
       if(finished)return;
       finished = true;
+
       clearTimeout(fallback);
       resolve();
     };
@@ -154,7 +158,7 @@ function playStartSE(){
     audio.addEventListener("ended",finish,{once:true});
     audio.addEventListener("error",finish,{once:true});
 
-    const fallback = setTimeout(finish,6000);
+    fallback = setTimeout(finish,6000);
 
     audio.play().catch(finish);
   });
@@ -384,7 +388,7 @@ function executeReset(){
 }
 
 /* =====================================
-   標的の抽選・生成
+   標的の抽選
 ===================================== */
 
 function weightedType(){
@@ -424,6 +428,10 @@ function createUid(){
 
   return `${Date.now()}-${Math.random()}`;
 }
+
+/* =====================================
+   標的の生成
+===================================== */
 
 function makeTarget(lane,x,type=null){
   let id = type;
@@ -477,9 +485,12 @@ function renderTargets(){
   }
 }
 
+/* =====================================
+   初期配置
+===================================== */
+
 function seedTargets(){
   targets = [];
-  pendingSpawns = [];
 
   for(const lane of ["upper","lower"]){
     for(let i=0;i<INITIAL_TARGETS_PER_LANE;i++){
@@ -515,29 +526,26 @@ function getTargetWidth(target){
   );
 }
 
-function getRequiredGap(a,b){
-  return (
-    (getTargetWidth(a)+getTargetWidth(b))/2
-    +MIN_TARGET_GAP
+function getNewTargetWidth(){
+  return Math.max(
+    72,
+    Math.min(102,window.innerWidth*.195)
   );
 }
 
+/*
+  出現位置に標的を置けるか確認する。
+  撃破演出中で、まだ画面に残っている標的も判定対象にする。
+*/
 
 function canSpawnAt(lane,x,excludeTargets=[]){
   const laneWidth = getLaneWidth(lane);
-
-  const sample = laneEls[lane].querySelector(".target");
-
-  const newWidth = sample
-    ? sample.offsetWidth
-    : Math.max(72,Math.min(102,window.innerWidth*.195));
-
+  const newWidth = getNewTargetWidth();
   const newCenter = laneWidth*x/100;
 
   for(const other of targets){
     if(other.lane!==lane)continue;
     if(excludeTargets.includes(other))continue;
-    if(other.defeating)continue;
     if(!other.el?.isConnected)continue;
 
     const otherCenter = laneWidth*other.x/100;
@@ -554,93 +562,54 @@ function canSpawnAt(lane,x,excludeTargets=[]){
   return true;
 }
 
+/*
+  レーン内の有効な標的数。
+  撃破演出中の標的は数えない。
+*/
 
 function getLaneTargetCount(lane){
   return targets.filter(target=>
     target.lane===lane &&
+    !target.defeating &&
     target.el?.isConnected
   ).length;
 }
 
 /* =====================================
-   標的の補充
+   自動補充
 ===================================== */
 
-function processPendingSpawns(){
-  for(let i=0;i<pendingSpawns.length;){
-    const spawn = pendingSpawns[i];
+/*
+  各レーンの出現位置を毎フレーム確認する。
 
-    if(getLaneTargetCount(spawn.lane)>=MAX_TARGETS_PER_LANE){
-      i++;
-      continue;
-    }
+  上レーン：左端から出現
+  下レーン：右端から出現
 
-    const spawnX = spawn.lane==="upper" ? -8 : 108;
+  標的が最大数より少なく、出現位置が空いていれば
+  新しい標的を1体だけ追加する。
+*/
 
-    if(!canSpawnAt(spawn.lane,spawnX)){
-      i++;
-      continue;
-    }
-
-    const target = makeTarget(
-      spawn.lane,
-      spawnX,
-      spawn.type
-    );
-
-    targets.push(target);
-    createTargetElement(target);
-
-    pendingSpawns.splice(i,1);
+function maintainLanePopulation(lane){
+  if(getLaneTargetCount(lane)>=MAX_TARGETS_PER_LANE){
+    return;
   }
+
+  const spawnX = SPAWN_X[lane];
+
+  if(!canSpawnAt(lane,spawnX)){
+    return;
+  }
+
+  const target = makeTarget(lane,spawnX);
+
+  targets.push(target);
+  createTargetElement(target);
 }
 
-/* =====================================
-   標的同士の間隔管理
-===================================== */
-
-
-function maintainLaneSpacing(lane){
-  const laneTargets = targets.filter(target=>
-    target.lane===lane &&
-    !target.defeating &&
-    target.el?.isConnected
-  );
-
-  if(lane==="upper"){
-    laneTargets.sort((a,b)=>b.x-a.x);
-  }else{
-    laneTargets.sort((a,b)=>a.x-b.x);
-  }
-
-  for(let i=1;i<laneTargets.length;i++){
-    const front = laneTargets[i-1];
-    const current = laneTargets[i];
-
-    const laneWidth = getLaneWidth(lane);
-    const requiredPixels = getRequiredGap(front,current);
-    const requiredPercent = requiredPixels/laneWidth*100;
-
-    if(lane==="upper"){
-      const maxX = front.x-requiredPercent;
-
-      if(current.x>maxX){
-        current.x = maxX;
-      }
-    }else{
-      const minX = front.x+requiredPercent;
-
-      if(current.x<minX){
-        current.x = minX;
-      }
-    }
-
-    if(current.el){
-      current.el.style.left = `${current.x}%`;
-    }
-  }
+function maintainAllLanePopulations(){
+  maintainLanePopulation("upper");
+  maintainLanePopulation("lower");
 }
-
 
 /* =====================================
    王者のレーン移動
@@ -667,8 +636,8 @@ function moveKingToOtherLane(king,nextLane){
 
   const transferred = candidates[0];
 
-  const transferredX = oldLane==="upper" ? -8 : 108;
-  const kingX = nextLane==="lower" ? 108 : -8;
+  const transferredX = SPAWN_X[oldLane];
+  const kingX = SPAWN_X[nextLane];
 
   if(!canSpawnAt(oldLane,transferredX,[king,transferred])){
     return false;
@@ -707,7 +676,7 @@ function updateTargets(dt){
   const width = $("field").clientWidth;
   const step = (LANE_SPEED*dt/Math.max(1,width))*100;
 
-  // 標的を移動
+  // 全標的を同じ速度で移動
   for(const target of targets){
     if(target.defeating)continue;
 
@@ -718,20 +687,19 @@ function updateTargets(dt){
     }
   }
 
-   // 通常標的の端から端への移動
-  // 反対側の出現位置が空くまでは画面外で待機する
+  // 通常標的の折り返し
   for(const target of targets){
     if(target.defeating || target.type==="king")continue;
 
     if(target.lane==="upper" && target.x>108){
-      if(canSpawnAt("upper",-8,[target])){
-        target.x = -8;
+      if(canSpawnAt("upper",SPAWN_X.upper,[target])){
+        target.x = SPAWN_X.upper;
       }
     }
 
     if(target.lane==="lower" && target.x < -8){
-      if(canSpawnAt("lower",108,[target])){
-        target.x = 108;
+      if(canSpawnAt("lower",SPAWN_X.lower,[target])){
+        target.x = SPAWN_X.lower;
       }
     }
   }
@@ -742,11 +710,12 @@ function updateTargets(dt){
 
     if(target.lane==="upper" && target.x>108){
       if(!moveKingToOtherLane(target,"lower")){
-        target.x = 108;
+        // 移動先が空くまで画面外で待機
+        target.x = 109;
       }
     }else if(target.lane==="lower" && target.x < -8){
       if(!moveKingToOtherLane(target,"upper")){
-        target.x = -8;
+        target.x = -9;
       }
     }
   }
@@ -758,8 +727,10 @@ function updateTargets(dt){
     }
   }
 
-  processPendingSpawns();
+  // 出現位置の空きを確認して自動補充
+  maintainAllLanePopulations();
 }
+
 /* =====================================
    照準
 ===================================== */
@@ -955,7 +926,6 @@ function defeatTarget(target){
   if(target.defeating)return;
 
   const reward = assets[target.type].reward;
-  const lane = target.lane;
 
   medal += reward;
   defeated++;
@@ -983,18 +953,8 @@ function defeatTarget(target){
 
     target.el?.remove();
 
-    if(Math.random()<RESPAWN_CHANCE){
-      const type = lane==="upper"
-        ? weightedType()
-        : weightedNonKingType();
-
-      pendingSpawns.push({
-        lane,
-        type
-      });
-    }
-
-    processPendingSpawns();
+    // 補充はここでは行わない。
+    // 次のゲームフレームで出現位置を確認して自動補充する。
   },500);
 }
 
@@ -1042,7 +1002,6 @@ function reload(){
    ポーズ
 ===================================== */
 
-
 function openPause(){
   if(!running || paused)return;
 
@@ -1051,7 +1010,7 @@ function openPause(){
 
   cancelAnimationFrame(raf);
 
-  // BGMは止めず、そのまま再生する
+  // BGMは停止しない
 
   if(reloadTimer){
     clearTimeout(reloadTimer);
@@ -1065,7 +1024,6 @@ function openPause(){
 
   openPauseModal();
 }
-
 
 function openPauseModal(){
   openModal(`
@@ -1126,21 +1084,23 @@ async function startGame(){
   timeExpired = false;
   finishDelayElapsed = false;
 
-if(finishTimer){
-  clearTimeout(finishTimer);
-  finishTimer = 0;
-}
+  if(finishTimer){
+    clearTimeout(finishTimer);
+    finishTimer = 0;
+  }
 
-$("fire-button").disabled = false;
-$("reload-button").disabled = false;
+  $("fire-button").disabled = false;
+  $("reload-button").disabled = false;
 
-$("final-countdown-number").classList.remove("hidden");
-$("final-countdown-message").classList.add("hidden");
-
-  reloadRemaining = 0;
-  bgmWasPlaying = false;
+  $("final-countdown-number").classList.remove("hidden");
+  $("final-countdown-message").classList.add("hidden");
+  $("final-countdown-number").textContent = "";
 
   $("final-countdown").classList.add("hidden");
+  $("countdown-overlay").classList.add("hidden");
+
+  reloadRemaining = 0;
+
   $("start-button").disabled = true;
 
   if(reloadTimer){
@@ -1177,7 +1137,6 @@ $("final-countdown-message").classList.add("hidden");
 
   projectiles = [];
   pendingShots = 0;
-  pendingSpawns = [];
 
   $("projectiles").innerHTML = "";
 
@@ -1201,13 +1160,16 @@ $("final-countdown-message").classList.add("hidden");
   try{
     if(bgm.readyState<1){
       await new Promise(resolve=>{
+        let timer = 0;
+
         const done = ()=>{
+          clearTimeout(timer);
           bgm.removeEventListener("loadedmetadata",done);
           resolve();
         };
 
         bgm.addEventListener("loadedmetadata",done,{once:true});
-        setTimeout(resolve,4000);
+        timer = setTimeout(done,4000);
       });
     }
 
@@ -1227,23 +1189,22 @@ $("final-countdown-message").classList.add("hidden");
   beginCountdown();
 }
 
+/* =====================================
+   開始カウントダウン
+===================================== */
+
 function beginCountdown(){
   const countdownStart = performance.now();
 
   const updateCountdown = now=>{
     const elapsed = now-countdownStart;
 
-    const number = Math.max(
-      0,
-      3-Math.floor(elapsed/1000)
-    );
-
-    $("countdown-number").textContent = String(number);
-
     if(elapsed>=COUNTDOWN_MS){
       remaining = GAME_TIME;
 
       $("time-left").textContent = String(GAME_TIME);
+
+      $("countdown-overlay").classList.add("hidden");
 
       running = true;
       starting = false;
@@ -1251,18 +1212,28 @@ function beginCountdown(){
       lastFrame = now;
       timerAccumulator = 0;
 
-      $("countdown-overlay").classList.add("hidden");
       $("start-button").disabled = false;
 
       raf = requestAnimationFrame(loop);
       return;
     }
 
+    const number = Math.max(
+      1,
+      3-Math.floor(elapsed/1000)
+    );
+
+    $("countdown-number").textContent = String(number);
+
     countdownRaf = requestAnimationFrame(updateCountdown);
   };
 
   countdownRaf = requestAnimationFrame(updateCountdown);
 }
+
+/* =====================================
+   終了カウントダウン
+===================================== */
 
 function beginFinishSequence(){
   if(timeExpired)return;
@@ -1274,7 +1245,9 @@ function beginFinishSequence(){
 
   cancelAnimationFrame(raf);
 
-  // プレイヤーの操作とリロードを無効化
+  $("countdown-overlay").classList.add("hidden");
+
+  // 操作を無効化
   $("fire-button").disabled = true;
   $("reload-button").disabled = true;
 
@@ -1285,13 +1258,15 @@ function beginFinishSequence(){
 
   reloading = false;
   reloadRemaining = 0;
+
   $("reload-state").textContent = "";
-  // 数字を消して終了メッセージを表示
+
+  // 数字を完全に隠し、終了メッセージだけ表示
+  $("final-countdown-number").textContent = "";
   $("final-countdown-number").classList.add("hidden");
   $("final-countdown-message").classList.remove("hidden");
   $("final-countdown").classList.remove("hidden");
 
-  // 2秒間表示してからリザルトへ
   finishDelayElapsed = false;
 
   if(finishTimer){
@@ -1302,7 +1277,6 @@ function beginFinishSequence(){
     finishTimer = 0;
     finishDelayElapsed = true;
 
-    // 発射済みの弾が残っていれば、その判定が終わるまで待つ
     if(pendingShots===0){
       endGame();
     }
@@ -1379,17 +1353,17 @@ function loop(now){
       $("final-countdown-number").textContent =
         String(remaining);
 
+      $("final-countdown-number").classList.remove("hidden");
+      $("final-countdown-message").classList.add("hidden");
       $("final-countdown").classList.remove("hidden");
-    }else{
+    }else if(remaining>3){
       $("final-countdown").classList.add("hidden");
     }
 
-
-if(remaining===0){
-  beginFinishSequence();
-  return;
-}
-
+    if(remaining===0){
+      beginFinishSequence();
+      return;
+    }
   }
 
   raf = requestAnimationFrame(loop);
@@ -1545,9 +1519,17 @@ $("title-return").addEventListener("click",()=>{
   bgm.pause();
   bgm.currentTime = 0;
 
-  bgmWasPlaying = false;
   paused = false;
   running = false;
+  starting = false;
+
+  if(finishTimer){
+    clearTimeout(finishTimer);
+    finishTimer = 0;
+  }
+
+  cancelAnimationFrame(raf);
+  cancelAnimationFrame(countdownRaf);
 
   showScreen("title-screen");
 });
