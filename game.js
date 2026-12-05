@@ -696,9 +696,6 @@ function moveKingToOtherLane(king,nextLane){
     king.el.style.left = `${king.x}%`;
   }
 
-  maintainLaneSpacing(oldLane);
-  maintainLaneSpacing(nextLane);
-
   return true;
 }
 
@@ -710,6 +707,7 @@ function updateTargets(dt){
   const width = $("field").clientWidth;
   const step = (LANE_SPEED*dt/Math.max(1,width))*100;
 
+  // 標的を移動
   for(const target of targets){
     if(target.defeating)continue;
 
@@ -720,9 +718,9 @@ function updateTargets(dt){
     }
   }
 
+  // 通常標的の端から端への移動
   for(const target of targets){
-    if(target.defeating)continue;
-    if(target.type==="king")continue;
+    if(target.defeating || target.type==="king")continue;
 
     if(target.lane==="upper" && target.x>108){
       if(canSpawnAt("upper",-8,[target])){
@@ -741,6 +739,7 @@ function updateTargets(dt){
     }
   }
 
+  // 絶対王者のレーン移動
   for(const target of targets){
     if(target.defeating || target.type!=="king")continue;
 
@@ -755,9 +754,7 @@ function updateTargets(dt){
     }
   }
 
-  maintainLaneSpacing("upper");
-  maintainLaneSpacing("lower");
-
+  // 表示位置を更新
   for(const target of targets){
     if(target.el){
       target.el.style.left = `${target.x}%`;
@@ -766,7 +763,6 @@ function updateTargets(dt){
 
   processPendingSpawns();
 }
-
 /* =====================================
    照準
 ===================================== */

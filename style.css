@@ -1145,3 +1145,10 @@ h1{
     grid-template-columns:1fr 1.35fr;
   }
 }
+.final-countdown-number.hidden{
+  display:none !important;
+}
+
+.final-countdown-message.hidden{
+  display:none !important;
+}
