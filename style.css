@@ -10,9 +10,13 @@ button{font:inherit;cursor:pointer}
 .crown{font-size:clamp(36px,8vh,64px);line-height:1;color:var(--gold);text-shadow:0 0 18px #c58d2c}
 h1{font-size:clamp(26px,7vw,42px);letter-spacing:.08em;margin:0;color:var(--gold2);text-shadow:0 3px 0 #4b1712,0 0 16px #a86b27}
 .subtitle,.title-foot{font:700 10px Georgia,serif;letter-spacing:.28em;color:#b98d4c;margin:0}
-.title-emblem{width:clamp(104px,23vh,170px);height:clamp(104px,23vh,170px);border:3px double var(--gold);border-radius:50%;background:radial-gradient(circle,#5b1117,#160608 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 25px #8d511c55,inset 0 0 18px #d3a34c33}
-.title-emblem img{width:72%;height:72%;object-fit:contain}
-.title-emblem span{font-size:12px;color:var(--gold2)}
+
+/* タイトル画像：枠・文字なし、画像を従来の約3倍に拡大 */
+.title-emblem{width:clamp(312px,69vh,510px);height:clamp(312px,69vh,510px);display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.title-emblem img{width:100%;height:100%;object-fit:contain;transform-origin:center;pointer-events:none}
+.title-emblem.spinning img{animation:title-spin .22s linear infinite}
+@keyframes title-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+
 .title-menu{width:min(82%,300px);display:grid;gap:10px}
 .gold-button,.dark-button{min-height:48px;border-radius:9px;border:1px solid var(--gold);font-weight:bold;letter-spacing:.08em}
 .gold-button{background:linear-gradient(#f2d98c,#b47a29);color:#35100b;box-shadow:0 4px 0 #5b3014,inset 0 1px #fff4c8}
@@ -30,12 +34,33 @@ h1{font-size:clamp(26px,7vw,42px);letter-spacing:.08em;margin:0;color:var(--gold
 .lane-label{position:absolute;z-index:1;left:7px;top:5px;color:#e0bd77;font-size:10px;opacity:.75}
 .lane-track{position:absolute;left:0;right:0;bottom:17%;height:8px;background:linear-gradient(#d4b36c,#5b351c);box-shadow:0 3px 5px #000}
 .targets{position:absolute;inset:0}
-.target{position:absolute;top:50%;width:clamp(72px,19.5vw,102px);height:82%;max-height:177px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;filter:drop-shadow(0 4px 3px #000)}
-.target img{width:100%;height:68%;object-fit:contain;pointer-events:none}
+.target{position:absolute;top:50%;width:clamp(72px,19.5vw,102px);height:82%;max-height:177px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;filter:drop-shadow(0 4px 3px #000);transform-origin:center bottom}
+.target img{width:100%;height:68%;object-fit:contain;pointer-events:none;transform-origin:center bottom}
 .target .reward{font-size:10px;color:#ffe18c;text-shadow:0 1px #000;white-space:nowrap}
 .target .hp{font:10px Georgia,serif;color:#fff;background:#28080a;border:1px solid #c99a47;border-radius:8px;padding:1px 5px}
 .target.king img{filter:drop-shadow(0 0 6px #f7c957)}
 .target.king:after{content:"★";position:absolute;top:0;right:0;color:#ffe28b;font-size:12px}
+
+/* 被弾時の震え */
+.target.hit img{animation:target-shake .32s ease-in-out}
+@keyframes target-shake{
+  0%,100%{transform:translateX(0) rotate(0)}
+  15%{transform:translateX(-8px) rotate(-5deg)}
+  30%{transform:translateX(8px) rotate(5deg)}
+  45%{transform:translateX(-7px) rotate(-4deg)}
+  60%{transform:translateX(6px) rotate(4deg)}
+  75%{transform:translateX(-3px) rotate(-2deg)}
+}
+
+/* 撃破時に後ろへ倒れて消える */
+.target.defeated{pointer-events:none;animation:target-fall .48s ease-in forwards}
+.target.defeated img{filter:brightness(.8)}
+@keyframes target-fall{
+  0%{transform:translate(-50%,-50%) rotateX(0) scale(1);opacity:1}
+  55%{transform:translate(-50%,-50%) rotateX(-65deg) scale(.9);opacity:.9}
+  100%{transform:translate(-50%,-35%) rotateX(-85deg) scale(.55);opacity:0}
+}
+
 #aim{position:absolute;z-index:5;width:34px;height:34px;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:none;border:1px solid #ffe18a;border-radius:50%;box-shadow:0 0 7px #ffd76c}
 #aim:before,#aim:after{content:"";position:absolute;background:#ffe18a}
 #aim:before{width:46px;height:1px;left:-7px;top:16px}
@@ -63,7 +88,6 @@ h1{font-size:clamp(26px,7vw,42px);letter-spacing:.08em;margin:0;color:var(--gold
 .joy-arrow.left{left:3px;top:calc(50% - 6px)}
 .joy-arrow.right{right:3px;top:calc(50% - 6px)}
 .ammo-line{width:100%;display:flex;justify-content:space-between;align-items:center;gap:5px;min-height:20px;font-size:10px;color:#d9bd83}
-.ammo-line strong{color:#ffe08b;font-size:1.2em}
 #reload-state{color:#f1d477}
 .modal{position:fixed;inset:0;z-index:20;background:#000c;display:flex;align-items:center;justify-content:center;padding:18px}
 .modal.hidden{display:none}
@@ -82,6 +106,7 @@ h1{font-size:clamp(26px,7vw,42px);letter-spacing:.08em;margin:0;color:var(--gold
 .result-panel{border:1px solid var(--gold);background:#230b0e;border-radius:10px;padding:18px 28px;min-width:70%}
 .result-panel p{margin:4px}
 .result-panel strong{font:bold 42px Georgia;color:#ffe08b}
+
 @media(min-width:700px){
   #app{background:radial-gradient(ellipse at center,#3b0d12,#050203 75%)}
   .screen{border-inline:1px solid #543b20;box-shadow:0 0 35px #000}
@@ -90,7 +115,8 @@ h1{font-size:clamp(26px,7vw,42px);letter-spacing:.08em;margin:0;color:var(--gold
 }
 @media(max-height:620px){
   .screen{padding:7px}
-  .title-emblem{height:90px;width:90px}
+  #title-screen{gap:5px}
+  .title-emblem{width:min(55vh,360px);height:min(55vh,360px)}
   .controls{padding:5px 0}
   .control-button{min-height:48px}
   .game-title{padding-bottom:3px}
