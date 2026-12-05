@@ -37,7 +37,7 @@ const SHOT_DELAY = 200;
 const INITIAL_TARGETS_PER_LANE = 3;
 const MAX_TARGETS_PER_LANE = 3;
 const MIN_TARGET_GAP = 14;
-const RESPAWN_CHANCE = 0.65;
+const RESPAWN_CHANCE = 1.0;
 
 const laneEls = {
   upper: $("upper-targets"),
@@ -718,23 +718,20 @@ function updateTargets(dt){
     }
   }
 
-  // 通常標的の端から端への移動
+   // 通常標的の端から端への移動
+  // 反対側の出現位置が空くまでは画面外で待機する
   for(const target of targets){
     if(target.defeating || target.type==="king")continue;
 
     if(target.lane==="upper" && target.x>108){
       if(canSpawnAt("upper",-8,[target])){
         target.x = -8;
-      }else{
-        target.x = 108;
       }
     }
 
     if(target.lane==="lower" && target.x < -8){
       if(canSpawnAt("lower",108,[target])){
         target.x = 108;
-      }else{
-        target.x = -8;
       }
     }
   }
