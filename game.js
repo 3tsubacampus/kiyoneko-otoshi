@@ -16,28 +16,6 @@ const assets = {
 const SAVE_KEY = "kiyonekoOtoshiSaveV1";
 const SOUND_SETTINGS_KEY = "kiyonekoOtoshiSoundSettingsV1";
 
-const soundSettings = loadSoundSettings();
-
-function loadSoundSettings(){
-  try{
-    const data = JSON.parse(localStorage.getItem(SOUND_SETTINGS_KEY));
-
-    return {
-      bgm: Math.max(0,Math.min(1,Number(data?.bgm ?? .55))),
-      se: Math.max(0,Math.min(1,Number(data?.se ?? .75)))
-    };
-  }catch{
-    return {bgm:.55,se:.75};
-  }
-}
-
-function saveSoundSettings(){
-  localStorage.setItem(SOUND_SETTINGS_KEY,JSON.stringify(soundSettings));
-}
-
-function applySoundSettings(){
-  bgm.volume = soundSettings.bgm;
-}
 const LOGIN_BONUS = 10;
 
 const SE = {
@@ -55,7 +33,7 @@ const GAME_TIME = 60;
 const RELOAD_MS = 850;
 const LANE_SPEED = 25;
 const SHOT_DELAY = 200;
-// 標的の出現・配置ルール
+
 const INITIAL_TARGETS_PER_LANE = 3;
 const MAX_TARGETS_PER_LANE = 3;
 const MIN_TARGET_GAP = 14;
@@ -79,6 +57,7 @@ let remaining = GAME_TIME;
 
 let running = false;
 let starting = false;
+let paused = false;
 let gameEnded = false;
 let timeExpired = false;
 
@@ -87,6 +66,10 @@ let timerAccumulator = 0;
 let raf = 0;
 let countdownRaf = 0;
 let reloadTimer = 0;
+
+let reloadRemaining = 0;
+let reloadEndTime = 0;
+let bgmWasPlaying = false;
 
 let loaded = true;
 let reloading = false;
@@ -105,145 +88,45 @@ let projectiles = [];
 let pendingShots = 0;
 
 /* =====================================
-   セーブデータ
+   サウンド設定
 ===================================== */
 
-function createDefaultSave(){
-  return {
-    medals: 0,
-    collection: [],
-    lastLoginDate: ""
-  };
-}
+function loadSoundSettings(){
+  try{
+    const data = JSON.parse(localStorage.getItem(SOUND_SETTINGS_KEY));
 
-function loadSave(){
-  try {
-    const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+    const bgmValue = Number(data?.bgm ?? .55);
+    const seValue = Number(data?.se ?? .75);
 
-    if(data && typeof data === "object"){
-      const validCollection = Array.isArray(data.collection)
-        ? data.collection.filter(id => Object.prototype.hasOwnProperty.call(assets,id))
-        : [];
-
-      return {
-        medals: Number.isFinite(Number(data.medals))
-          ? Math.max(0,Math.floor(Number(data.medals)))
-          : 0,
-        collection: [...new Set(validCollection)],
-        lastLoginDate: typeof data.lastLoginDate === "string"
-          ? data.lastLoginDate
-          : ""
-      };
-    }
-  } catch(error) {
-    console.warn("セーブデータを読み込めませんでした:",error);
-  }
-
-  return createDefaultSave();
-}
-
-function persist(){
-  try {
-    localStorage.setItem(SAVE_KEY,JSON.stringify(save));
-  } catch(error) {
-    console.warn("セーブデータを保存できませんでした:",error);
+    return {
+      bgm: Number.isFinite(bgmValue)
+        ? Math.max(0,Math.min(1,bgmValue))
+        : .55,
+      se: Number.isFinite(seValue)
+        ? Math.max(0,Math.min(1,seValue))
+        : .75
+    };
+  }catch{
+    return {bgm:.55,se:.75};
   }
 }
 
-function getLocalDateKey(){
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth()+1).padStart(2,"0");
-  const day = String(now.getDate()).padStart(2,"0");
+const soundSettings = loadSoundSettings();
 
-  return `${year}-${month}-${day}`;
+function saveSoundSettings(){
+  try{
+    localStorage.setItem(
+      SOUND_SETTINGS_KEY,
+      JSON.stringify(soundSettings)
+    );
+  }catch(error){
+    console.warn("音量設定を保存できませんでした:",error);
+  }
 }
 
-function checkLoginBonus(){
-  const today = getLocalDateKey();
-
-  if(save.lastLoginDate === today)return false;
-
-  save.medals = Math.max(0,Number(save.medals)||0) + LOGIN_BONUS;
-  save.lastLoginDate = today;
-
-  medal = save.medals;
-
-  persist();
-  updateMedal();
-
-  openModal(`
-    <div class="login-bonus">
-      <h2>ろぐいんぼーなす</h2>
-      <p>きょうのろぐいんぼーなす！</p>
-      <div class="login-bonus-medal">＋${LOGIN_BONUS}</div>
-      <p>めだるを ${LOGIN_BONUS}まい ぷれぜんと！</p>
-    </div>
-  `);
-
-  return true;
+function applySoundSettings(){
+  bgm.volume = soundSettings.bgm;
 }
-
-/* =====================================
-   データリセット
-===================================== */
-
-function openSettings(){
-  openModal(`
-    <h2>せってい</h2>
-
-    <div class="settings-content">
-      <div class="volume-settings">
-        <div class="volume-control">
-          <label for="bgm-volume">BGM音量</label>
-          <div class="volume-value">
-            <input
-              id="bgm-volume"
-              type="range"
-              min="0"
-              max="100"
-              value="${Math.round(soundSettings.bgm*100)}"
-            >
-            <strong id="bgm-volume-value">${Math.round(soundSettings.bgm*100)}%</strong>
-          </div>
-        </div>
-
-        <div class="volume-control">
-          <label for="se-volume">SE音量</label>
-          <div class="volume-value">
-            <input
-              id="se-volume"
-              type="range"
-              min="0"
-              max="100"
-              value="${Math.round(soundSettings.se*100)}"
-            >
-            <strong id="se-volume-value">${Math.round(soundSettings.se*100)}%</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-divider"></div>
-
-      <p>ゲームのデータをリセットできます。</p>
-      <p class="settings-description">
-        メダル・コレクション・ログインボーナスの記録が初期状態に戻ります。
-      </p>
-
-      <div class="settings-current">
-        <p>現在のメダル：<strong>${medal.toLocaleString("ja-JP")}枚</strong></p>
-        <p>コレクション：<strong>${save.collection.length}種類</strong></p>
-      </div>
-
-      <button class="danger-button" data-action="confirm-reset">
-        データをリセット
-      </button>
-    </div>
-  `);
-}
-/* =====================================
-   サウンド
-===================================== */
 
 function playSE(name){
   const audio = new Audio(SE[name]);
@@ -253,7 +136,7 @@ function playSE(name){
 }
 
 function playStartSE(){
-  return new Promise((resolve)=>{
+  return new Promise(resolve=>{
     const audio = new Audio(SE.start);
     audio.volume = soundSettings.se;
 
@@ -276,6 +159,89 @@ function playStartSE(){
 }
 
 /* =====================================
+   セーブデータ
+===================================== */
+
+function createDefaultSave(){
+  return {
+    medals: 0,
+    collection: [],
+    lastLoginDate: ""
+  };
+}
+
+function loadSave(){
+  try{
+    const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+
+    if(data && typeof data==="object"){
+      const validCollection = Array.isArray(data.collection)
+        ? data.collection.filter(id=>
+            Object.prototype.hasOwnProperty.call(assets,id)
+          )
+        : [];
+
+      return {
+        medals: Number.isFinite(Number(data.medals))
+          ? Math.max(0,Math.floor(Number(data.medals)))
+          : 0,
+        collection: [...new Set(validCollection)],
+        lastLoginDate: typeof data.lastLoginDate==="string"
+          ? data.lastLoginDate
+          : ""
+      };
+    }
+  }catch(error){
+    console.warn("セーブデータを読み込めませんでした:",error);
+  }
+
+  return createDefaultSave();
+}
+
+function persist(){
+  try{
+    localStorage.setItem(SAVE_KEY,JSON.stringify(save));
+  }catch(error){
+    console.warn("セーブデータを保存できませんでした:",error);
+  }
+}
+
+function getLocalDateKey(){
+  const now = new Date();
+
+  const year = now.getFullYear();
+  const month = String(now.getMonth()+1).padStart(2,"0");
+  const day = String(now.getDate()).padStart(2,"0");
+
+  return `${year}-${month}-${day}`;
+}
+
+function checkLoginBonus(){
+  const today = getLocalDateKey();
+
+  if(save.lastLoginDate===today)return false;
+
+  save.medals = Math.max(0,Number(save.medals)||0)+LOGIN_BONUS;
+  save.lastLoginDate = today;
+
+  medal = save.medals;
+
+  persist();
+  updateMedal();
+
+  openModal(`
+    <div class="login-bonus">
+      <h2>ろぐいんぼーなす</h2>
+      <p>きょうのろぐいんぼーなす！</p>
+      <div class="login-bonus-medal">＋${LOGIN_BONUS}</div>
+      <p>めだるを ${LOGIN_BONUS}まい ぷれぜんと！</p>
+    </div>
+  `);
+
+  return true;
+}
+
+/* =====================================
    画面・表示
 ===================================== */
 
@@ -292,6 +258,127 @@ function updateMedal(){
 function updateAim(){
   $("aim").style.left = `${aim.x*100}%`;
   $("aim").style.top = `${aim.y*100}%`;
+}
+
+/* =====================================
+   音量設定画面
+===================================== */
+
+function volumeSettingsHTML(){
+  return `
+    <div class="volume-settings">
+      <div class="volume-control">
+        <label for="bgm-volume">BGM音量</label>
+        <div class="volume-value">
+          <input
+            id="bgm-volume"
+            type="range"
+            min="0"
+            max="100"
+            value="${Math.round(soundSettings.bgm*100)}"
+          >
+          <strong id="bgm-volume-value">${Math.round(soundSettings.bgm*100)}%</strong>
+        </div>
+      </div>
+
+      <div class="volume-control">
+        <label for="se-volume">SE音量</label>
+        <div class="volume-value">
+          <input
+            id="se-volume"
+            type="range"
+            min="0"
+            max="100"
+            value="${Math.round(soundSettings.se*100)}"
+          >
+          <strong id="se-volume-value">${Math.round(soundSettings.se*100)}%</strong>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function openSettings(){
+  openModal(`
+    <h2>せってい</h2>
+
+    <div class="settings-content">
+      ${volumeSettingsHTML()}
+
+      <div class="settings-divider"></div>
+
+      <p>ゲームのデータをリセットできます。</p>
+      <p class="settings-description">
+        メダル・コレクション・ログインボーナスの記録が初期状態に戻ります。
+      </p>
+
+      <div class="settings-current">
+        <p>現在のメダル：
+          <strong>${medal.toLocaleString("ja-JP")}枚</strong>
+        </p>
+        <p>コレクション：
+          <strong>${save.collection.length}種類</strong>
+        </p>
+      </div>
+
+      <button class="danger-button" data-action="confirm-reset">
+        データをリセット
+      </button>
+    </div>
+  `);
+}
+
+function openResetConfirmation(){
+  openModal(`
+    <h2>データリセット</h2>
+
+    <div class="reset-confirm">
+      <p class="reset-warning">本当にリセットしますか？</p>
+
+      <p>以下のデータが初期状態に戻ります。</p>
+
+      <ul>
+        <li>所持メダル</li>
+        <li>コレクション</li>
+        <li>ログインボーナスの記録</li>
+      </ul>
+
+      <p class="reset-after">
+        リセット後はメダル10枚から始まります。
+      </p>
+
+      <div class="reset-buttons">
+        <button class="dark-button" data-action="cancel-reset">
+          もどる
+        </button>
+        <button class="danger-button" data-action="execute-reset">
+          リセットする
+        </button>
+      </div>
+    </div>
+  `);
+}
+
+function executeReset(){
+  save = {
+    medals: LOGIN_BONUS,
+    collection: [],
+    lastLoginDate: getLocalDateKey()
+  };
+
+  medal = LOGIN_BONUS;
+
+  persist();
+  updateMedal();
+
+  openModal(`
+    <div class="reset-complete">
+      <h2>リセット完了</h2>
+      <p>ゲームデータをリセットしました。</p>
+      <div class="login-bonus-medal">10</div>
+      <p>メダル10枚からスタートできます。</p>
+    </div>
+  `);
 }
 
 /* =====================================
@@ -313,7 +400,9 @@ function weightedType(){
 }
 
 function weightedNonKingType(){
-  const list = Object.entries(assets).filter(([id])=>id!=="king");
+  const list = Object.entries(assets)
+    .filter(([id])=>id!=="king");
+
   const total = list.reduce((sum,[,data])=>sum+data.weight,0);
 
   let roll = Math.random()*total;
@@ -338,7 +427,9 @@ function makeTarget(lane,x,type=null){
   let id = type;
 
   if(!id){
-    id = lane==="lower" ? weightedNonKingType() : weightedType();
+    id = lane==="lower"
+      ? weightedNonKingType()
+      : weightedType();
   }
 
   const data = assets[id];
@@ -359,6 +450,7 @@ function createTargetElement(target){
   const data = assets[target.type];
 
   const el = document.createElement("div");
+
   el.className = `target ${target.type==="king" ? "king" : ""}`;
   el.style.left = `${target.x}%`;
   el.dataset.uid = target.uid;
@@ -383,7 +475,6 @@ function renderTargets(){
   }
 }
 
-// ゲーム開始時は各レーン3体
 function seedTargets(){
   targets = [];
   pendingSpawns = [];
@@ -406,21 +497,642 @@ function seedTargets(){
 
   renderTargets();
 }
+
+/* =====================================
+   標的の幅・出現位置判定
+===================================== */
+
+function getLaneWidth(lane){
+  return Math.max(1,laneEls[lane].clientWidth);
+}
+
+function getTargetWidth(target){
+  return target.el?.offsetWidth || Math.max(
+    72,
+    Math.min(102,window.innerWidth*.195)
+  );
+}
+
+function getRequiredGap(a,b){
+  return (
+    (getTargetWidth(a)+getTargetWidth(b))/2
+    +MIN_TARGET_GAP
+  );
+}
+
+function canSpawnAt(lane,x,excludeTargets=[]){
+  const laneWidth = getLaneWidth(lane);
+
+  const sample = laneEls[lane].querySelector(".target");
+
+  const newWidth = sample
+    ? sample.offsetWidth
+    : Math.max(72,Math.min(102,window.innerWidth*.195));
+
+  const newCenter = laneWidth*x/100;
+
+  for(const other of targets){
+    if(other.lane!==lane)continue;
+    if(excludeTargets.includes(other))continue;
+    if(!other.el?.isConnected)continue;
+
+    const otherCenter = laneWidth*other.x/100;
+
+    const required =
+      (newWidth+getTargetWidth(other))/2
+      +MIN_TARGET_GAP;
+
+    if(Math.abs(newCenter-otherCenter)<required){
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function getLaneTargetCount(lane){
+  return targets.filter(target=>
+    target.lane===lane &&
+    target.el?.isConnected
+  ).length;
+}
+
+/* =====================================
+   標的の補充
+===================================== */
+
+function processPendingSpawns(){
+  for(let i=0;i<pendingSpawns.length;){
+    const spawn = pendingSpawns[i];
+
+    if(getLaneTargetCount(spawn.lane)>=MAX_TARGETS_PER_LANE){
+      i++;
+      continue;
+    }
+
+    const spawnX = spawn.lane==="upper" ? -8 : 108;
+
+    if(!canSpawnAt(spawn.lane,spawnX)){
+      i++;
+      continue;
+    }
+
+    const target = makeTarget(
+      spawn.lane,
+      spawnX,
+      spawn.type
+    );
+
+    targets.push(target);
+    createTargetElement(target);
+
+    pendingSpawns.splice(i,1);
+  }
+}
+
+/* =====================================
+   標的同士の間隔管理
+===================================== */
+
+function maintainLaneSpacing(lane){
+  const laneTargets = targets.filter(target=>
+    target.lane===lane &&
+    target.el?.isConnected
+  );
+
+  if(lane==="upper"){
+    laneTargets.sort((a,b)=>b.x-a.x);
+  }else{
+    laneTargets.sort((a,b)=>a.x-b.x);
+  }
+
+  for(let i=1;i<laneTargets.length;i++){
+    const front = laneTargets[i-1];
+    const current = laneTargets[i];
+
+    const laneWidth = getLaneWidth(lane);
+    const requiredPixels = getRequiredGap(front,current);
+    const requiredPercent = requiredPixels/laneWidth*100;
+
+    if(lane==="upper"){
+      const maxX = front.x-requiredPercent;
+
+      if(current.x>maxX && !current.defeating){
+        current.x = maxX;
+      }
+    }else{
+      const minX = front.x+requiredPercent;
+
+      if(current.x<minX && !current.defeating){
+        current.x = minX;
+      }
+    }
+
+    if(current.el){
+      current.el.style.left = `${current.x}%`;
+    }
+  }
+}
+
+/* =====================================
+   王者のレーン移動
+===================================== */
+
+function moveKingToOtherLane(king,nextLane){
+  const oldLane = king.lane;
+
+  const candidates = targets.filter(target=>
+    target!==king &&
+    target.lane===nextLane &&
+    target.type!=="king" &&
+    !target.defeating &&
+    target.el?.isConnected
+  );
+
+  if(candidates.length===0)return false;
+
+  candidates.sort((a,b)=>{
+    return nextLane==="lower"
+      ? b.x-a.x
+      : a.x-b.x;
+  });
+
+  const transferred = candidates[0];
+
+  const transferredX = oldLane==="upper" ? -8 : 108;
+  const kingX = nextLane==="lower" ? 108 : -8;
+
+  if(!canSpawnAt(oldLane,transferredX,[king,transferred])){
+    return false;
+  }
+
+  if(!canSpawnAt(nextLane,kingX,[king,transferred])){
+    return false;
+  }
+
+  transferred.lane = oldLane;
+  transferred.x = transferredX;
+
+  if(transferred.el){
+    transferred.el.remove();
+    laneEls[oldLane].appendChild(transferred.el);
+    transferred.el.style.left = `${transferred.x}%`;
+  }
+
+  king.lane = nextLane;
+  king.x = kingX;
+
+  if(king.el){
+    king.el.remove();
+    laneEls[nextLane].appendChild(king.el);
+    king.el.style.left = `${king.x}%`;
+  }
+
+  maintainLaneSpacing(oldLane);
+  maintainLaneSpacing(nextLane);
+
+  return true;
+}
+
+/* =====================================
+   標的の移動
+===================================== */
+
+function updateTargets(dt){
+  const width = $("field").clientWidth;
+  const step = (LANE_SPEED*dt/Math.max(1,width))*100;
+
+  for(const target of targets){
+    if(target.defeating)continue;
+
+    if(target.lane==="upper"){
+      target.x += step;
+    }else{
+      target.x -= step;
+    }
+  }
+
+  for(const target of targets){
+    if(target.defeating)continue;
+    if(target.type==="king")continue;
+
+    if(target.lane==="upper" && target.x>108){
+      if(canSpawnAt("upper",-8,[target])){
+        target.x = -8;
+      }else{
+        target.x = 108;
+      }
+    }
+
+    if(target.lane==="lower" && target.x < -8){
+      if(canSpawnAt("lower",108,[target])){
+        target.x = 108;
+      }else{
+        target.x = -8;
+      }
+    }
+  }
+
+  for(const target of targets){
+    if(target.defeating || target.type!=="king")continue;
+
+    if(target.lane==="upper" && target.x>108){
+      if(!moveKingToOtherLane(target,"lower")){
+        target.x = 108;
+      }
+    }else if(target.lane==="lower" && target.x < -8){
+      if(!moveKingToOtherLane(target,"upper")){
+        target.x = -8;
+      }
+    }
+  }
+
+  maintainLaneSpacing("upper");
+  maintainLaneSpacing("lower");
+
+  for(const target of targets){
+    if(target.el){
+      target.el.style.left = `${target.x}%`;
+    }
+  }
+
+  processPendingSpawns();
+}
+
+/* =====================================
+   照準
+===================================== */
+
+function moveAim(dx,dy){
+  if(!running)return;
+
+  aim.x = Math.max(.04,Math.min(.96,aim.x+dx));
+  aim.y = Math.max(.12,Math.min(.88,aim.y+dy));
+
+  updateAim();
+}
+
+function findTargetAtAim(){
+  const lane = aim.y<.5 ? "upper" : "lower";
+  const laneY = lane==="upper" ? .25 : .75;
+
+  const candidates = targets.filter(target=>
+    target.lane===lane &&
+    !target.defeating
+  );
+
+  let best = null;
+  let bestDist = Infinity;
+
+  const fieldWidth = $("field").clientWidth;
+
+  const baseHitRange = Math.max(
+    .075,
+    28/Math.max(1,fieldWidth)
+  );
+
+  const baseVerticalRange = .24;
+
+  for(const target of candidates){
+    const sizeRate = target.type==="king" ? .8 : 1;
+
+    const hitRange = baseHitRange*sizeRate;
+    const verticalRange = baseVerticalRange*sizeRate;
+
+    if(Math.abs(aim.y-laneY)>verticalRange)continue;
+
+    const dist = Math.abs(target.x/100-aim.x);
+
+    if(dist<bestDist && dist<hitRange){
+      best = target;
+      bestDist = dist;
+    }
+  }
+
+  return best;
+}
+
+function targetElementCenter(target){
+  return {
+    x:target.x/100*$("field").clientWidth,
+    y:target.lane==="upper"
+      ? $("field").clientHeight*.25
+      : $("field").clientHeight*.75
+  };
+}
+
+/* =====================================
+   弾の演出・移動
+===================================== */
+
+function updateProjectiles(dt){
+  for(let i=projectiles.length-1;i>=0;i--){
+    const projectile = projectiles[i];
+
+    projectile.life -= dt;
+
+    if(projectile.life<=0){
+      projectile.el.remove();
+      projectiles.splice(i,1);
+    }
+  }
+}
+
+function fire(){
+  if(!running)return;
+
+  if(!loaded || reloading){
+    playSE("empty");
+    $("ammo-state").textContent = "りろーどしてね！";
+    return;
+  }
+
+  if(medal<=0){
+    $("ammo-state").textContent = "めだるがたりないよ";
+    playSE("empty");
+    return;
+  }
+
+  loaded = false;
+  medal--;
+  shots++;
+
+  updateMedal();
+
+  save.medals = medal;
+  persist();
+
+  playSE("shot");
+
+  $("ammo-state").textContent = "りろーどしてね！";
+
+  const field = $("field");
+  const rect = field.getBoundingClientRect();
+
+  pendingShots++;
+
+  const bullet = document.createElement("span");
+  bullet.className = "bullet";
+
+  bullet.style.left = `${aim.x*rect.width}px`;
+  bullet.style.top = `${aim.y*rect.height}px`;
+
+  const target = findTargetAtAim();
+
+  let dx = 0;
+  let dy = -Math.min(90,rect.height*.22);
+
+  if(target){
+    const pos = targetElementCenter(target);
+
+    dx = pos.x-aim.x*rect.width;
+    dy = pos.y-aim.y*rect.height;
+  }
+
+  bullet.style.setProperty("--dx",`${dx}px`);
+  bullet.style.setProperty("--dy",`${dy}px`);
+
+  $("projectiles").appendChild(bullet);
+
+  projectiles.push({
+    el:bullet,
+    life:.2
+  });
+
+  setTimeout(()=>{
+    bullet.remove();
+
+    projectiles = projectiles.filter(item=>item.el!==bullet);
+
+    resolveShot(target);
+  },SHOT_DELAY);
+}
+
+function resolveShot(target){
+  if(target){
+    const live = targets.find(item=>item.uid===target.uid);
+
+    if(live && !live.defeating){
+      live.hp--;
+      hits++;
+
+      if(live.el){
+        live.el.classList.remove("hit");
+        void live.el.offsetWidth;
+        live.el.classList.add("hit");
+
+        const hpLabel = live.el.querySelector(".hp");
+
+        if(hpLabel){
+          hpLabel.textContent =
+            `${live.hp}/${assets[live.type].hp}`;
+        }
+
+        setTimeout(()=>{
+          live.el?.classList.remove("hit");
+        },350);
+      }
+
+      if(live.hp<=0){
+        defeatTarget(live);
+      }
+    }
+  }
+
+  pendingShots = Math.max(0,pendingShots-1);
+
+  if(timeExpired && pendingShots===0){
+    endGame();
+  }
+}
+
+/* =====================================
+   標的撃破
+===================================== */
+
+function defeatTarget(target){
+  if(target.defeating)return;
+
+  const reward = assets[target.type].reward;
+  const lane = target.lane;
+
+  medal += reward;
+  defeated++;
+
+  if(!save.collection.includes(target.type)){
+    save.collection.push(target.type);
+  }
+
+  save.medals = medal;
+
+  persist();
+  updateMedal();
+
+  target.defeating = true;
+
+  target.el?.classList.remove("hit");
+  target.el?.classList.add("defeated");
+
+  setTimeout(()=>{
+    const index = targets.findIndex(item=>item.uid===target.uid);
+
+    if(index!==-1){
+      targets.splice(index,1);
+    }
+
+    target.el?.remove();
+
+    if(Math.random()<RESPAWN_CHANCE){
+      const type = lane==="upper"
+        ? weightedType()
+        : weightedNonKingType();
+
+      pendingSpawns.push({
+        lane,
+        type
+      });
+    }
+
+    processPendingSpawns();
+  },500);
+}
+
+/* =====================================
+   リロード
+===================================== */
+
+function finishReload(){
+  loaded = true;
+  reloading = false;
+  reloadTimer = 0;
+  reloadRemaining = 0;
+
+  $("reload-button").disabled = false;
+  $("reload-state").textContent = "";
+
+  $("ammo-state").textContent =
+    medal>0
+      ? "たまがはいっているよ"
+      : "めだるがたりないよ";
+}
+
+function reload(){
+  if(!running || loaded || reloading)return;
+
+  if(medal<=0){
+    $("ammo-state").textContent = "めだるがたりないよ";
+    return;
+  }
+
+  reloading = true;
+  playSE("reload");
+
+  $("reload-state").textContent = "りろーどちゅう…";
+  $("ammo-state").textContent = "じゅんびちゅう";
+  $("reload-button").disabled = true;
+
+  reloadRemaining = RELOAD_MS;
+  reloadEndTime = Date.now()+RELOAD_MS;
+
+  reloadTimer = window.setTimeout(finishReload,RELOAD_MS);
+}
+
+/* =====================================
+   ポーズ
+===================================== */
+
+function openPause(){
+  if(!running || paused)return;
+
+  paused = true;
+  running = false;
+
+  cancelAnimationFrame(raf);
+
+  bgmWasPlaying = !bgm.paused;
+  bgm.pause();
+
+  if(reloadTimer){
+    clearTimeout(reloadTimer);
+    reloadTimer = 0;
+
+    reloadRemaining = Math.max(
+      0,
+      reloadEndTime-Date.now()
+    );
+  }
+
+  openPauseModal();
+}
+
+function openPauseModal(){
+  openModal(`
+    <h2>ポーズ</h2>
+
+    <div class="pause-content">
+      ${volumeSettingsHTML()}
+
+      <button class="gold-button resume-button" data-action="resume-game">
+        ゲーム再開
+      </button>
+    </div>
+  `);
+}
+
+function resumeGame(){
+  if(!paused)return;
+
+  paused = false;
+
+  $("modal").classList.add("hidden");
+
+  if(gameEnded || timeExpired)return;
+
+  if(reloading){
+    if(reloadRemaining<=0){
+      finishReload();
+    }else{
+      const wait = reloadRemaining;
+
+      reloadEndTime = Date.now()+wait;
+
+      reloadTimer = window.setTimeout(
+        finishReload,
+        wait
+      );
+    }
+  }
+
+  if(bgmWasPlaying){
+    bgm.play().catch(()=>{});
+  }
+
+  bgmWasPlaying = false;
+
+  running = true;
+  lastFrame = performance.now();
+
+  raf = requestAnimationFrame(loop);
+}
+
 /* =====================================
    ゲーム開始
 ===================================== */
 
 async function startGame(){
-  if(starting || running)return;
+  if(starting || running || paused)return;
 
-  // ポップアップが開いている間は開始しない
   if(!$("modal").classList.contains("hidden"))return;
 
   starting = true;
   gameEnded = false;
-paused = false;
-reloadRemaining = 0;
-$("final-countdown").classList.add("hidden");
+  paused = false;
+  timeExpired = false;
+
+  reloadRemaining = 0;
+  bgmWasPlaying = false;
+
+  $("final-countdown").classList.add("hidden");
   $("start-button").disabled = true;
 
   if(reloadTimer){
@@ -455,10 +1167,9 @@ $("final-countdown").classList.add("hidden");
   loaded = true;
   reloading = false;
 
-projectiles = [];
-pendingShots = 0;
-pendingSpawns = [];
-timeExpired = false;
+  projectiles = [];
+  pendingShots = 0;
+  pendingSpawns = [];
 
   $("projectiles").innerHTML = "";
 
@@ -477,8 +1188,9 @@ timeExpired = false;
   updateAim();
 
   bgm.pause();
-applySoundSettings();
-  try {
+  applySoundSettings();
+
+  try{
     if(bgm.readyState<1){
       await new Promise(resolve=>{
         const done = ()=>{
@@ -496,11 +1208,11 @@ applySoundSettings();
     }else{
       bgm.currentTime = 0;
     }
-  } catch {}
+  }catch{}
 
-  try {
+  try{
     await bgm.play();
-  } catch(error) {
+  }catch(error){
     console.warn("BGMを再生できませんでした:",error);
   }
 
@@ -510,18 +1222,24 @@ applySoundSettings();
 function beginCountdown(){
   const countdownStart = performance.now();
 
-  const updateCountdown = (now)=>{
+  const updateCountdown = now=>{
     const elapsed = now-countdownStart;
-    const number = Math.max(0,3-Math.floor(elapsed/1000));
+
+    const number = Math.max(
+      0,
+      3-Math.floor(elapsed/1000)
+    );
 
     $("countdown-number").textContent = String(number);
 
     if(elapsed>=COUNTDOWN_MS){
       remaining = GAME_TIME;
+
       $("time-left").textContent = String(GAME_TIME);
 
       running = true;
       starting = false;
+
       lastFrame = now;
       timerAccumulator = 0;
 
@@ -537,111 +1255,7 @@ function beginCountdown(){
 
   countdownRaf = requestAnimationFrame(updateCountdown);
 }
-/* =====================================
-   ポーズ
-===================================== */
 
-let paused = false;
-let reloadRemaining = 0;
-let reloadEndTime = 0;
-
-function openPause(){
-  if(!running || paused)return;
-
-  paused = true;
-  running = false;
-
-  cancelAnimationFrame(raf);
-
-  bgm.pause();
-
-  if(reloadTimer){
-    clearTimeout(reloadTimer);
-    reloadRemaining = Math.max(0,reloadEndTime-Date.now());
-    clearTimeout(reloadTimer);
-    reloadTimer = 0;
-  }
-
-  openPauseModal();
-}
-
-function openPauseModal(){
-  openModal(`
-    <h2>ポーズ</h2>
-
-    <div class="pause-content">
-      <div class="volume-settings">
-        <div class="volume-control">
-          <label for="bgm-volume">BGM音量</label>
-          <div class="volume-value">
-            <input
-              id="bgm-volume"
-              type="range"
-              min="0"
-              max="100"
-              value="${Math.round(soundSettings.bgm*100)}"
-            >
-            <strong id="bgm-volume-value">${Math.round(soundSettings.bgm*100)}%</strong>
-          </div>
-        </div>
-
-        <div class="volume-control">
-          <label for="se-volume">SE音量</label>
-          <div class="volume-value">
-            <input
-              id="se-volume"
-              type="range"
-              min="0"
-              max="100"
-              value="${Math.round(soundSettings.se*100)}"
-            >
-            <strong id="se-volume-value">${Math.round(soundSettings.se*100)}%</strong>
-          </div>
-        </div>
-      </div>
-
-      <button class="gold-button resume-button" data-action="resume-game">
-        ゲーム再開
-      </button>
-    </div>
-  `);
-}
-
-function resumeGame(){
-  if(!paused)return;
-
-  paused = false;
-  closeModal();
-
-  if(gameEnded || timeExpired)return;
-
-  if(reloadRemaining>0){
-    const wait = reloadRemaining;
-    reloadRemaining = 0;
-
-    reloadEndTime = Date.now()+wait;
-
-    reloadEndTime = Date.now()+RELOAD_MS;
-    reloadTimer = window.setTimeout(()=>{
-      loaded = true;
-      reloading = false;
-      reloadTimer = 0;
-
-      $("reload-button").disabled = false;
-      $("reload-state").textContent = "";
-      $("ammo-state").textContent =
-        medal>0 ? "たまがはいっているよ" : "めだるがたりないよ";
-    },wait);
-  }
-
-  if(bgm.currentTime>0){
-    bgm.play().catch(()=>{});
-  }
-
-  running = true;
-  lastFrame = performance.now();
-  raf = requestAnimationFrame(loop);
-}
 /* =====================================
    ゲーム進行・終了
 ===================================== */
@@ -649,10 +1263,10 @@ function resumeGame(){
 function endGame(){
   if(gameEnded)return;
 
-  // 発射済みの弾が残っている場合は判定終了まで待つ
   if(pendingShots>0){
     timeExpired = true;
     running = false;
+
     cancelAnimationFrame(raf);
     return;
   }
@@ -660,6 +1274,7 @@ function endGame(){
   gameEnded = true;
   running = false;
   starting = false;
+  paused = false;
 
   cancelAnimationFrame(raf);
   cancelAnimationFrame(countdownRaf);
@@ -674,11 +1289,14 @@ function endGame(){
   save.medals = medal;
   persist();
 
-  $("result-medals").textContent = medal.toLocaleString("ja-JP");
+  $("result-medals").textContent =
+    medal.toLocaleString("ja-JP");
+
   $("result-summary").textContent =
     `${shots}発撃ち、${defeated}個の標的を倒しました！`;
 
   $("start-button").disabled = false;
+  $("final-countdown").classList.add("hidden");
 
   showScreen("result-screen");
 }
@@ -687,6 +1305,7 @@ function loop(now){
   if(!running)return;
 
   const dt = Math.min((now-lastFrame)/1000,.05);
+
   lastFrame = now;
 
   updateTargets(dt);
@@ -696,549 +1315,37 @@ function loop(now){
 
   if(timerAccumulator>=1){
     const ticks = Math.floor(timerAccumulator);
+
     timerAccumulator -= ticks;
 
     remaining = Math.max(0,remaining-ticks);
+
     $("time-left").textContent = String(remaining);
-if(remaining<=3 && remaining>0){
-  $("final-countdown-number").textContent = String(remaining);
-  $("final-countdown").classList.remove("hidden");
-}else{
-  $("final-countdown").classList.add("hidden");
-}
+
+    if(remaining<=3 && remaining>0){
+      $("final-countdown-number").textContent =
+        String(remaining);
+
+      $("final-countdown").classList.remove("hidden");
+    }else{
+      $("final-countdown").classList.add("hidden");
+    }
+
     if(remaining===0){
       timeExpired = true;
       running = false;
+
       cancelAnimationFrame(raf);
 
       if(pendingShots===0){
         endGame();
-        $("final-countdown").classList.add("hidden");
       }
+
       return;
     }
   }
 
   raf = requestAnimationFrame(loop);
-}
-
-
-/* =====================================
-   標的の出現・間隔管理
-===================================== */
-
-// レーンの幅
-function getLaneWidth(lane){
-  return Math.max(1,laneEls[lane].clientWidth);
-}
-
-// 標的の実際の表示幅
-function getTargetWidth(target){
-  return target.el?.offsetWidth || Math.max(
-    72,
-    Math.min(102,window.innerWidth*.195)
-  );
-}
-
-// 2体の標的に必要な最小距離
-function getRequiredGap(a,b){
-  const widthA = getTargetWidth(a);
-  const widthB = getTargetWidth(b);
-
-  return (widthA+widthB)/2+MIN_TARGET_GAP;
-}
-
-// 指定位置に標的を置けるか確認
-function canSpawnAt(lane,x,excludeTargets=[]){
-  const laneWidth = getLaneWidth(lane);
-  const sample = laneEls[lane].querySelector(".target");
-  const newWidth = sample
-    ? sample.offsetWidth
-    : Math.max(72,Math.min(102,window.innerWidth*.195));
-
-  const newCenter = laneWidth*x/100;
-
-  for(const other of targets){
-    if(other.lane!==lane)continue;
-    if(excludeTargets.includes(other))continue;
-
-    // 撃破アニメーション中も場所を占有する
-    if(!other.el?.isConnected)continue;
-
-    const otherCenter = laneWidth*other.x/100;
-    const required = (newWidth+getTargetWidth(other))/2+MIN_TARGET_GAP;
-
-    if(Math.abs(newCenter-otherCenter)<required){
-      return false;
-    }
-  }
-
-  return true;
-}
-
-// 1レーンの標的数
-function getLaneTargetCount(lane){
-  return targets.filter(target=>
-    target.lane===lane &&
-    target.el?.isConnected
-  ).length;
-}
-
-// 出現待ちの標的を処理
-function processPendingSpawns(){
-  for(let i=0;i<pendingSpawns.length;){
-    const spawn = pendingSpawns[i];
-
-    // 1レーンの上限を超えない
-    if(getLaneTargetCount(spawn.lane)>=MAX_TARGETS_PER_LANE){
-      i++;
-      continue;
-    }
-
-    const spawnX = spawn.lane==="upper" ? -8 : 108;
-
-    if(!canSpawnAt(spawn.lane,spawnX)){
-      i++;
-      continue;
-    }
-
-    const target = makeTarget(
-      spawn.lane,
-      spawnX,
-      spawn.type
-    );
-
-    targets.push(target);
-    createTargetElement(target);
-
-    pendingSpawns.splice(i,1);
-  }
-}
-
-// 同じレーンの標的同士の間隔を維持
-function maintainLaneSpacing(lane){
-  const laneTargets = targets.filter(target=>
-    target.lane===lane &&
-    target.el?.isConnected
-  );
-
-  // 進行方向の先頭から順番に並べる
-  if(lane==="upper"){
-    laneTargets.sort((a,b)=>b.x-a.x);
-  }else{
-    laneTargets.sort((a,b)=>a.x-b.x);
-  }
-
-  for(let i=1;i<laneTargets.length;i++){
-    const front = laneTargets[i-1];
-    const current = laneTargets[i];
-
-    const laneWidth = getLaneWidth(lane);
-    const requiredPixels = getRequiredGap(front,current);
-    const requiredPercent = requiredPixels/laneWidth*100;
-
-    if(lane==="upper"){
-      const maxX = front.x-requiredPercent;
-
-      if(current.x>maxX && !current.defeating){
-        current.x=maxX;
-      }
-    }else{
-      const minX = front.x+requiredPercent;
-
-      if(current.x<minX && !current.defeating){
-        current.x=minX;
-      }
-    }
-
-    if(current.el){
-      current.el.style.left=`${current.x}%`;
-    }
-  }
-}
-
-/* =====================================
-   標的の移動
-===================================== */
-
-function updateTargets(dt){
-  const width = $("field").clientWidth;
-  const step = (LANE_SPEED*dt/Math.max(1,width))*100;
-
-  // 全標的を移動
-  for(const target of targets){
-    if(target.defeating)continue;
-
-    if(target.lane==="upper"){
-      target.x+=step;
-    }else{
-      target.x-=step;
-    }
-  }
-
-  // 王者以外は入口が空いている場合だけ反対側へ移動
-  for(const target of targets){
-    if(target.defeating)continue;
-
-    if(target.type==="king")continue;
-
-    if(target.lane==="upper" && target.x>108){
-      if(canSpawnAt("upper",-8,[target])){
-        target.x=-8;
-      }else{
-        target.x=108;
-      }
-    }
-
-    if(target.lane==="lower" && target.x < -8){
-      if(canSpawnAt("lower",108,[target])){
-        target.x=108;
-      }else{
-        target.x=-8;
-      }
-    }
-  }
-
-  // 王者は上下のレーンを移動
-  for(const target of targets){
-    if(target.defeating || target.type!=="king")continue;
-
-    if(target.lane==="upper" && target.x>108){
-      if(!moveKingToOtherLane(target,"lower")){
-        target.x=108;
-      }
-    }else if(target.lane==="lower" && target.x < -8){
-      if(!moveKingToOtherLane(target,"upper")){
-        target.x=-8;
-      }
-    }
-  }
-
-  // 標的同士の間隔を確保
-  maintainLaneSpacing("upper");
-  maintainLaneSpacing("lower");
-
-  // 位置を画面に反映
-  for(const target of targets){
-    if(target.el){
-      target.el.style.left=`${target.x}%`;
-    }
-  }
-
-  // 出現可能になった標的を処理
-  processPendingSpawns();
-}
-/* =====================================
-   王者のレーン移動
-===================================== */
-
-function moveKingToOtherLane(king,nextLane){
-  const oldLane = king.lane;
-
-  const candidates = targets.filter(target=>
-    target!==king &&
-    target.lane===nextLane &&
-    target.type!=="king" &&
-    !target.defeating &&
-    target.el?.isConnected
-  );
-
-  if(candidates.length===0)return false;
-
-  // 入口に近い標的を優先
-  candidates.sort((a,b)=>{
-    return nextLane==="lower"
-      ? b.x-a.x
-      : a.x-b.x;
-  });
-
-  const transferred = candidates[0];
-
-  const transferredX = oldLane==="upper" ? -8 : 108;
-  const kingX = nextLane==="lower" ? 108 : -8;
-
-  // 両方の移動先が空いていることを確認
-  if(!canSpawnAt(oldLane,transferredX,[king,transferred])){
-    return false;
-  }
-
-  if(!canSpawnAt(nextLane,kingX,[king,transferred])){
-    return false;
-  }
-
-  // 通常標的を元のレーンへ
-  transferred.lane=oldLane;
-  transferred.x=transferredX;
-
-  if(transferred.el){
-    transferred.el.remove();
-    laneEls[oldLane].appendChild(transferred.el);
-    transferred.el.style.left=`${transferred.x}%`;
-  }
-
-  // 王者を次のレーンへ
-  king.lane=nextLane;
-  king.x=kingX;
-
-  if(king.el){
-    king.el.remove();
-    laneEls[nextLane].appendChild(king.el);
-    king.el.style.left=`${king.x}%`;
-  }
-
-  maintainLaneSpacing(oldLane);
-  maintainLaneSpacing(nextLane);
-
-  return true;
-}
-
-
-/* =====================================
-   照準・弾
-===================================== */
-
-function updateProjectiles(dt){
-  for(let i=projectiles.length-1;i>=0;i--){
-    const projectile = projectiles[i];
-    projectile.life -= dt;
-
-    if(projectile.life<=0){
-      projectile.el.remove();
-      projectiles.splice(i,1);
-    }
-  }
-}
-
-function moveAim(dx,dy){
-  if(!running)return;
-
-  aim.x = Math.max(.04,Math.min(.96,aim.x+dx));
-  aim.y = Math.max(.12,Math.min(.88,aim.y+dy));
-
-  updateAim();
-}
-
-function findTargetAtAim(){
-  const lane = aim.y<.5 ? "upper" : "lower";
-  const laneY = lane==="upper" ? .25 : .75;
-
-  if(Math.abs(aim.y-laneY)>.24)return null;
-
-  const candidates = targets.filter(target=>
-    target.lane===lane && !target.defeating
-  );
-
-  let best = null;
-  let bestDist = Infinity;
-
-  const fieldWidth = $("field").clientWidth;
-  const baseHitRange = Math.max(.075,28/Math.max(1,fieldWidth));
-
-  for(const target of candidates){
-    const dist = Math.abs(target.x/100-aim.x);
-    const hitRange = target.type==="king"
-      ? baseHitRange*.8
-      : baseHitRange;
-
-    if(dist<bestDist && dist<hitRange){
-      best = target;
-      bestDist = dist;
-    }
-  }
-
-  return best;
-}
-
-function targetElementCenter(target){
-  return {
-    x:target.x/100*$("field").clientWidth,
-    y:target.lane==="upper"
-      ? $("field").clientHeight*.25
-      : $("field").clientHeight*.75
-  };
-}
-
-function fire(){
-  if(!running)return;
-
-  if(!loaded || reloading){
-    playSE("empty");
-    $("ammo-state").textContent = "りろーどしてね！";
-    return;
-  }
-
-  if(medal<=0){
-    $("ammo-state").textContent = "めだるがたりないよ";
-    playSE("empty");
-    return;
-  }
-
-  // メダル1枚を消費して1発発射
-  loaded = false;
-  medal--;
-  shots++;
-
-  updateMedal();
-
-  save.medals = medal;
-  persist();
-
-  playSE("shot");
-
-  $("ammo-state").textContent = "りろーどしてね！";
-
-  const field = $("field");
-  const rect = field.getBoundingClientRect();
-
-  pendingShots++;
-
-  const bullet = document.createElement("span");
-  bullet.className = "bullet";
-
-  bullet.style.left = `${aim.x*rect.width}px`;
-  bullet.style.top = `${aim.y*rect.height}px`;
-
-  const target = findTargetAtAim();
-
-  let dx = 0;
-  let dy = -Math.min(90,rect.height*.22);
-
-  if(target){
-    const pos = targetElementCenter(target);
-    dx = pos.x-aim.x*rect.width;
-    dy = pos.y-aim.y*rect.height;
-  }
-
-  bullet.style.setProperty("--dx",`${dx}px`);
-  bullet.style.setProperty("--dy",`${dy}px`);
-
-  $("projectiles").appendChild(bullet);
-  projectiles.push({el:bullet,life:.2});
-
-  // 時間切れ後でも、発射済みの弾は必ず命中判定する
-  setTimeout(()=>{
-    bullet.remove();
-    projectiles = projectiles.filter(item=>item.el!==bullet);
-    resolveShot(target);
-  },SHOT_DELAY);
-}
-
-function resolveShot(target){
-  if(target){
-    const live = targets.find(item=>item.uid===target.uid);
-
-    if(live && !live.defeating){
-      live.hp--;
-      hits++;
-
-      if(live.el){
-        live.el.classList.remove("hit");
-        void live.el.offsetWidth;
-        live.el.classList.add("hit");
-
-        const hpLabel = live.el.querySelector(".hp");
-
-        if(hpLabel){
-          hpLabel.textContent = `${live.hp}/${assets[live.type].hp}`;
-        }
-
-        setTimeout(()=>{
-          live.el?.classList.remove("hit");
-        },350);
-      }
-
-      if(live.hp<=0){
-        defeatTarget(live);
-      }
-    }
-  }
-
-  pendingShots = Math.max(0,pendingShots-1);
-
-  if(timeExpired && pendingShots===0){
-    endGame();
-  }
-}
-
-
-function defeatTarget(target){
-  if(target.defeating)return;
-
-  const reward=assets[target.type].reward;
-  const lane=target.lane;
-
-  medal+=reward;
-  defeated++;
-
-  if(!save.collection.includes(target.type)){
-    save.collection.push(target.type);
-  }
-
-  save.medals=medal;
-
-  persist();
-  updateMedal();
-
-  target.defeating=true;
-  target.el?.classList.remove("hit");
-  target.el?.classList.add("defeated");
-
-  setTimeout(()=>{
-    const index=targets.findIndex(item=>item.uid===target.uid);
-
-    if(index!==-1){
-      targets.splice(index,1);
-    }
-
-    target.el?.remove();
-
-    // 毎回補充するのではなく、一定確率で補充候補にする
-    if(Math.random()<RESPAWN_CHANCE){
-      const type=lane==="upper"
-        ? weightedType()
-        : weightedNonKingType();
-
-      pendingSpawns.push({
-        lane,
-        type
-      });
-    }
-
-    processPendingSpawns();
-
-  },500);
-}
-
-
-/* =====================================
-   リロード
-===================================== */
-
-function reload(){
-  if(!running || loaded || reloading)return;
-
-  if(medal<=0){
-    $("ammo-state").textContent = "めだるがたりないよ";
-    return;
-  }
-
-  reloading = true;
-  playSE("reload");
-
-  $("reload-state").textContent = "りろーどちゅう…";
-  $("ammo-state").textContent = "じゅんびちゅう";
-  $("reload-button").disabled = true;
-
-  reloadTimer = window.setTimeout(()=>{
-    loaded = true;
-    reloading = false;
-    reloadTimer = 0;
-
-    $("reload-button").disabled = false;
-    $("reload-state").textContent = "";
-    $("ammo-state").textContent =
-      medal>0 ? "たまがはいっているよ" : "めだるがたりないよ";
-  },RELOAD_MS);
 }
 
 /* =====================================
@@ -1258,6 +1365,7 @@ function closeModal(){
 
   $("modal").classList.add("hidden");
 }
+
 function openRules(){
   openModal(`
     <h2>ルール</h2>
@@ -1285,7 +1393,10 @@ function openCollection(){
 
     return `
       <div class="collection-card ${got ? "" : "locked"}">
-        <img src="assets/images/${data.image}" alt="${got ? data.name : "???"}">
+        <img
+          src="assets/images/${data.image}"
+          alt="${got ? data.name : "???"}"
+        >
         <div class="name">${got ? data.name : "？？？"}</div>
       </div>
     `;
@@ -1294,7 +1405,9 @@ function openCollection(){
   openModal(`
     <h2>これくしょん</h2>
     <div class="collection-grid">${cards}</div>
-    <p class="collection-note">標的を倒すと、コレクションに登録されます</p>
+    <p class="collection-note">
+      標的を倒すと、コレクションに登録されます
+    </p>
   `);
 }
 
@@ -1315,16 +1428,18 @@ $("modal").addEventListener("click",event=>{
   }
 });
 
-// ポップアップ内のボタン操作
 $("modal-content").addEventListener("click",event=>{
   const button = event.target.closest("[data-action]");
+
   if(!button)return;
 
   const action = button.dataset.action;
-if(action==="resume-game"){
-  resumeGame();
-  return;
-}
+
+  if(action==="resume-game"){
+    resumeGame();
+    return;
+  }
+
   if(action==="confirm-reset"){
     openResetConfirmation();
   }else if(action==="cancel-reset"){
@@ -1333,24 +1448,38 @@ if(action==="resume-game"){
     executeReset();
   }
 });
-// 音量スライダー
+
+/* =====================================
+   音量スライダー
+===================================== */
+
 $("modal-content").addEventListener("input",event=>{
   const input = event.target;
 
   if(input.id==="bgm-volume"){
     soundSettings.bgm = Number(input.value)/100;
-    $("bgm-volume-value").textContent = `${input.value}%`;
+
+    $("bgm-volume-value").textContent =
+      `${input.value}%`;
+
     applySoundSettings();
     saveSoundSettings();
   }
 
   if(input.id==="se-volume"){
     soundSettings.se = Number(input.value)/100;
-    $("se-volume-value").textContent = `${input.value}%`;
+
+    $("se-volume-value").textContent =
+      `${input.value}%`;
+
     saveSoundSettings();
   }
 });
-// 射撃・リロード
+
+/* =====================================
+   射撃・リロード操作
+===================================== */
+
 $("fire-button").addEventListener("pointerdown",event=>{
   event.preventDefault();
   fire();
@@ -1361,16 +1490,29 @@ $("reload-button").addEventListener("pointerdown",event=>{
   reload();
 });
 
-// タイトルへ戻る
+/* =====================================
+   タイトルへ戻る
+===================================== */
+
 $("title-return").addEventListener("click",()=>{
   bgm.pause();
   bgm.currentTime = 0;
+
+  bgmWasPlaying = false;
+  paused = false;
+  running = false;
+
   showScreen("title-screen");
 });
 
-// キーボード操作
+/* =====================================
+   キーボード操作
+===================================== */
+
 document.addEventListener("keydown",event=>{
-  if(["INPUT","TEXTAREA"].includes(document.activeElement?.tagName))return;
+  if(["INPUT","TEXTAREA"].includes(document.activeElement?.tagName)){
+    return;
+  }
 
   const key = event.key.toLowerCase();
 
@@ -1378,8 +1520,13 @@ document.addEventListener("keydown",event=>{
     event.preventDefault();
   }
 
-  if(key==="j" && !event.repeat)fire();
-  if(key==="q" && !event.repeat)reload();
+  if(key==="j" && !event.repeat){
+    fire();
+  }
+
+  if(key==="q" && !event.repeat){
+    reload();
+  }
 
   if(["w","a","s","d"].includes(key)){
     keys.add(key);
@@ -1420,6 +1567,7 @@ joy.addEventListener("pointerdown",event=>{
   if(!running)return;
 
   stickPointer = event.pointerId;
+
   joy.setPointerCapture(event.pointerId);
 
   const rect = joy.getBoundingClientRect();
@@ -1438,12 +1586,22 @@ joy.addEventListener("pointermove",event=>{
 
   const max = joy.clientWidth*.28;
   const distance = Math.hypot(dx,dy);
-  const scale = Math.min(1,max/Math.max(1,distance));
 
-  knob.style.left = `${50+dx*scale/joy.clientWidth*100}%`;
-  knob.style.top = `${50+dy*scale/joy.clientHeight*100}%`;
+  const scale = Math.min(
+    1,
+    max/Math.max(1,distance)
+  );
 
-  moveAim(dx*scale*.0007,dy*scale*.0007);
+  knob.style.left =
+    `${50+dx*scale/joy.clientWidth*100}%`;
+
+  knob.style.top =
+    `${50+dy*scale/joy.clientHeight*100}%`;
+
+  moveAim(
+    dx*scale*.0007,
+    dy*scale*.0007
+  );
 });
 
 function releaseJoy(){

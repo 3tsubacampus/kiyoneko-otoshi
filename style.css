@@ -1,5 +1,7 @@
 
-*{box-sizing:border-box}
+*{
+  box-sizing:border-box;
+}
 
 :root{
   color-scheme:dark;
@@ -35,7 +37,12 @@ button:disabled{
   min-height:440px;
   display:flex;
   justify-content:center;
-  background:radial-gradient(ellipse at 50% 25%,#4a1115 0,#170607 55%,#080304 100%);
+  background:radial-gradient(
+    ellipse at 50% 25%,
+    #4a1115 0,
+    #170607 55%,
+    #080304 100%
+  );
 }
 
 .screen{
@@ -119,20 +126,28 @@ h1{
   pointer-events:none;
 }
 
-/* 回転速度：約3倍 */
+/* 現在の回転速度を3倍に */
 .title-emblem.spinning img{
   animation:title-spin .073333s linear infinite;
 }
 
 @keyframes title-spin{
-  from{transform:rotate(0deg)}
-  to{transform:rotate(360deg)}
+  from{
+    transform:rotate(0deg);
+  }
+  to{
+    transform:rotate(360deg);
+  }
 }
 
 /* 左右にゆっくり揺れる */
 @keyframes title-sway{
-  0%,100%{transform:rotate(-4deg)}
-  50%{transform:rotate(4deg)}
+  0%,100%{
+    transform:rotate(-4deg);
+  }
+  50%{
+    transform:rotate(4deg);
+  }
 }
 
 /* =====================================
@@ -277,7 +292,13 @@ h1{
   border:3px ridge #9d773e;
   border-radius:9px;
   overflow:hidden;
-  background:linear-gradient(180deg,#311014,#19080a 49%,#351014 50%,#170709);
+  background:linear-gradient(
+    180deg,
+    #311014,
+    #19080a 49%,
+    #351014 50%,
+    #170709
+  );
   box-shadow:inset 0 0 28px #000;
 }
 
@@ -287,7 +308,15 @@ h1{
   width:100%;
   height:49%;
   overflow:hidden;
-  background:linear-gradient(180deg,#40191a,#241012 18%,#1b090b 78%,#6e4b2a 79%,#29100e 87%,#130608);
+  background:linear-gradient(
+    180deg,
+    #40191a,
+    #241012 18%,
+    #1b090b 78%,
+    #6e4b2a 79%,
+    #29100e 87%,
+    #130608
+  );
 }
 
 #upper-lane{
@@ -304,7 +333,12 @@ h1{
   content:"";
   position:absolute;
   inset:15% 0 20%;
-  background:repeating-linear-gradient(90deg,transparent 0 23%,#d4ad6030 23.3% 23.8%,transparent 24% 25%);
+  background:repeating-linear-gradient(
+    90deg,
+    transparent 0 23%,
+    #d4ad6030 23.3% 23.8%,
+    transparent 24% 25%
+  );
   pointer-events:none;
 }
 
@@ -402,12 +436,24 @@ h1{
 }
 
 @keyframes target-shake{
-  0%,100%{transform:translateX(0) rotate(0)}
-  15%{transform:translateX(-8px) rotate(-5deg)}
-  30%{transform:translateX(8px) rotate(5deg)}
-  45%{transform:translateX(-7px) rotate(-4deg)}
-  60%{transform:translateX(6px) rotate(4deg)}
-  75%{transform:translateX(-3px) rotate(-2deg)}
+  0%,100%{
+    transform:translateX(0) rotate(0);
+  }
+  15%{
+    transform:translateX(-8px) rotate(-5deg);
+  }
+  30%{
+    transform:translateX(8px) rotate(5deg);
+  }
+  45%{
+    transform:translateX(-7px) rotate(-4deg);
+  }
+  60%{
+    transform:translateX(6px) rotate(4deg);
+  }
+  75%{
+    transform:translateX(-3px) rotate(-2deg);
+  }
 }
 
 /* 撃破時に後ろへ倒れて消える */
@@ -645,7 +691,11 @@ h1{
   transform:translate(-50%,-50%);
   border-radius:50%;
   border:2px solid #e1c47c;
-  background:radial-gradient(circle at 35% 30%,#9a8c72,#40362c 75%);
+  background:radial-gradient(
+    circle at 35% 30%,
+    #9a8c72,
+    #40362c 75%
+  );
   box-shadow:0 2px 5px #000;
 }
 
@@ -814,11 +864,18 @@ h1{
   justify-content:center;
   border-radius:50%;
   border:4px ridge #f5d778;
-  background:radial-gradient(circle at 35% 30%,#ffe9a2,#b47a29 65%,#704018);
+  background:radial-gradient(
+    circle at 35% 30%,
+    #ffe9a2,
+    #b47a29 65%,
+    #704018
+  );
   color:#4a1b0b;
   font:bold 34px Georgia,serif;
   text-shadow:0 1px 1px #fff2bd;
-  box-shadow:0 0 20px #d49b3d66,inset 0 0 10px #fff1b0;
+  box-shadow:
+    0 0 20px #d49b3d66,
+    inset 0 0 10px #fff1b0;
 }
 
 /* =====================================
@@ -983,7 +1040,11 @@ h1{
 
 @media(min-width:700px){
   #app{
-    background:radial-gradient(ellipse at center,#3b0d12,#050203 75%);
+    background:radial-gradient(
+      ellipse at center,
+      #3b0d12,
+      #050203 75%
+    );
   }
 
   .screen{

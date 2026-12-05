@@ -6,17 +6,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#170607">
   <title>きよねこおとし</title>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Hachi+Maru+Pop&display=swap" rel="stylesheet">
+
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body>
   <main id="app">
 
     <!-- タイトル画面 -->
     <section id="title-screen" class="screen active">
       <div class="crown">♛</div>
+
       <h1>きよねこおとし</h1>
       <p class="subtitle">THE ABSOLUTE CHAMPION</p>
 
@@ -25,10 +29,21 @@
       </div>
 
       <nav class="title-menu">
-        <button id="start-button" class="gold-button">げーむすたーと</button>
-        <button id="rules-button" class="dark-button">るーる</button>
-        <button id="collection-button" class="dark-button">これくしょん</button>
-        <button id="settings-button" class="dark-button">せってい</button>
+        <button id="start-button" class="gold-button">
+          げーむすたーと
+        </button>
+
+        <button id="rules-button" class="dark-button">
+          るーる
+        </button>
+
+        <button id="collection-button" class="dark-button">
+          これくしょん
+        </button>
+
+        <button id="settings-button" class="dark-button">
+          せってい
+        </button>
       </nav>
 
       <p class="title-foot">KIYONEKO OTOSHI</p>
@@ -36,21 +51,30 @@
 
     <!-- ゲーム画面 -->
     <section id="game-screen" class="screen">
+
       <header class="game-header">
-  <div class="game-title">きよねこおとし</div>
-  <button id="pause-button" class="pause-button" aria-label="ポーズ">Ⅱ</button>
-</header>
+        <div class="game-title">きよねこおとし</div>
+        <button id="pause-button" class="pause-button" aria-label="ポーズ">
+          Ⅱ
+        </button>
+      </header>
 
       <div class="statusbar">
         <div class="status-chip">
-          しょじめだる <strong id="medal-count">10</strong> まい
+          しょじめだる
+          <strong id="medal-count">10</strong>
+          まい
         </div>
+
         <div class="status-chip timer">
-          のこり <strong id="time-left">60</strong> びょう
+          のこり
+          <strong id="time-left">60</strong>
+          びょう
         </div>
       </div>
 
       <section id="field" aria-label="しゃてきのばんめん">
+
         <div class="lane" id="upper-lane">
           <div class="lane-label">うえ</div>
           <div class="lane-track"></div>
@@ -63,25 +87,44 @@
           <div class="targets" id="lower-targets"></div>
         </div>
 
-        <div id="aim" aria-hidden="true"><i></i></div>
+        <div id="aim" aria-hidden="true">
+          <i></i>
+        </div>
+
         <div id="projectiles" aria-hidden="true"></div>
         <div id="hit-flash" aria-hidden="true"></div>
 
-        <div id="countdown-overlay" class="countdown-overlay hidden" aria-live="assertive">
+        <div
+          id="countdown-overlay"
+          class="countdown-overlay hidden"
+          aria-live="assertive"
+        >
           <span id="countdown-number">3</span>
         </div>
-        <div id="final-countdown" class="final-countdown hidden" aria-live="assertive">
-  <span id="final-countdown-number">3</span>
-</div>
+
+        <div
+          id="final-countdown"
+          class="final-countdown hidden"
+          aria-live="assertive"
+        >
+          <span id="final-countdown-number">3</span>
+        </div>
+
       </section>
 
       <section class="controls">
+
         <button id="reload-button" class="control-button reload">
-          りろーど <small>Q</small>
+          りろーど
+          <small>Q</small>
         </button>
 
         <div class="joystick-wrap">
-          <div id="joystick" class="joystick" aria-label="そうさすてぃっく">
+          <div
+            id="joystick"
+            class="joystick"
+            aria-label="そうさすてぃっく"
+          >
             <span class="joy-arrow up">▲</span>
             <span class="joy-arrow down">▼</span>
             <span class="joy-arrow left">◀</span>
@@ -91,8 +134,10 @@
         </div>
 
         <button id="fire-button" class="control-button fire">
-          うつ！ <small>J</small>
+          うつ！
+          <small>J</small>
         </button>
+
       </section>
 
       <div class="ammo-line">
@@ -100,11 +145,13 @@
         <span id="reload-state"></span>
         <span>1発につきメダル1枚</span>
       </div>
+
     </section>
 
     <!-- 結果画面 -->
     <section id="result-screen" class="screen">
       <div class="crown">♛</div>
+
       <h1>ゲーム終了</h1>
 
       <div class="result-panel">
@@ -114,13 +161,22 @@
         <p id="result-summary"></p>
       </div>
 
-      <button id="title-return" class="gold-button">たいとるへもどる</button>
+      <button id="title-return" class="gold-button">
+        たいとるへもどる
+      </button>
     </section>
 
     <!-- 共通ポップアップ -->
     <div id="modal" class="modal hidden">
       <div class="modal-window">
-        <button id="modal-close" class="modal-close" aria-label="とじる">×</button>
+        <button
+          id="modal-close"
+          class="modal-close"
+          aria-label="とじる"
+        >
+          ×
+        </button>
+
         <div id="modal-content"></div>
       </div>
     </div>
