@@ -606,14 +606,13 @@ function updateTargets(dt){
     if(target.defeating)continue;
 
     target.x += target.lane==="upper" ? step : -step;
-
-    if(target.type==="king"){
-      if(target.lane==="upper" && target.x>108){
-        moveKingToOtherLane(target,"lower",-7);
-      }else if(target.lane==="lower" && target.x < -8){
-        moveKingToOtherLane(target,"upper",107);
-      }
-    }else if(target.lane==="upper" && target.x>108){
+if(target.type==="king"){
+  if(target.lane==="upper" && target.x>108){
+    moveKingToOtherLane(target,"lower");
+  }else if(target.lane==="lower" && target.x < -8){
+    moveKingToOtherLane(target,"upper");
+  }
+}else if(target.lane==="upper" && target.x>108){
       const next = makeTarget("upper",-7,weightedType());
 
       target.el?.remove();
@@ -635,9 +634,10 @@ function updateTargets(dt){
   }
 }
 
-function moveKingToOtherLane(king,nextLane,nextX){
+function moveKingToOtherLane(king,nextLane){
   const oldLane = king.lane;
 
+  // 王者が移動する先のレーンから、入れ替える的を探す
   const candidates = targets.filter(target=>
     target!==king &&
     target.lane===nextLane &&
@@ -646,24 +646,40 @@ function moveKingToOtherLane(king,nextLane,nextX){
   );
 
   if(candidates.length){
+    // 下段なら右端、上段なら左端に近い的を選ぶ
     candidates.sort((a,b)=>{
-      return nextLane==="lower" ? b.x-a.x : a.x-b.x;
+      return nextLane==="lower"
+        ? b.x-a.x
+        : a.x-b.x;
     });
 
     const transferred = candidates[0];
 
+    // 入れ替わる通常の的は、元のレーンの入口へ
     transferred.lane = oldLane;
-    transferred.x = oldLane==="upper" ? 107 : -7;
+    transferred.x = oldLane==="upper" ? -7 : 107;
 
     if(transferred.el){
       transferred.el.remove();
       laneEls[oldLane].appendChild(transferred.el);
       transferred.el.style.left = `${transferred.x}%`;
     }
+  }else{
+    // 入れ替え対象がいない場合も、元のレーンに通常の的を補充
+    const spawnX = oldLane==="upper" ? -7 : 107;
+    const newTarget = makeTarget(
+      oldLane,
+      spawnX,
+      oldLane==="upper" ? weightedType() : weightedNonKingType()
+    );
+
+    targets.push(newTarget);
+    createTargetElement(newTarget);
   }
 
+  // 王者は次のレーンの入口へ移動
   king.lane = nextLane;
-  king.x = nextX;
+  king.x = nextLane==="lower" ? 107 : -7;
 
   if(king.el){
     king.el.remove();

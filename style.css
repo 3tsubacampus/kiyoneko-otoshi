@@ -53,20 +53,27 @@ button:disabled{
 .screen.active{
   display:flex;
 }
-
 #title-screen,#result-screen{
   justify-content:center;
   text-align:center;
-  gap:clamp(8px,2vh,18px);
+  gap:clamp(4px,1vh,10px);
   border-inline:1px solid #65421f;
   background:linear-gradient(160deg,#2c090d,#100507 75%);
 }
 
+#title-screen{
+  padding-top:8px;
+  padding-bottom:8px;
+  gap:clamp(3px,0.8vh,8px);
+}
+
+
 .crown{
-  font-size:clamp(36px,8vh,64px);
+  font-size:clamp(26px,6vh,48px);
   line-height:1;
   color:var(--gold);
   text-shadow:0 0 18px #c58d2c;
+  flex-shrink:0;
 }
 
 h1{
@@ -90,22 +97,24 @@ h1{
 ===================================== */
 
 .title-emblem{
-  width:clamp(312px,69vh,510px);
-  height:clamp(312px,69vh,510px);
+  width:min(68vw,38vh,340px);
+  height:min(68vw,38vh,340px);
+  min-width:0;
+  min-height:0;
   display:flex;
   align-items:center;
   justify-content:center;
-  flex-shrink:0;
+  flex:0 1 auto;
   overflow:hidden;
   position:relative;
 }
 
 .title-emblem img{
-  width:112%;
-  height:112%;
+  width:125%;
+  height:125%;
   object-fit:contain;
   object-position:center;
-  clip-path:inset(10%);
+  clip-path:inset(5%);
   transform-origin:center;
   pointer-events:none;
 }
@@ -126,7 +135,12 @@ h1{
 .title-menu{
   width:min(82%,300px);
   display:grid;
-  gap:10px;
+  gap:6px;
+  flex-shrink:0;
+}
+
+.title-menu button{
+  min-height:clamp(38px,6vh,48px);
 }
 
 .gold-button,.dark-button,.danger-button{
@@ -875,10 +889,10 @@ h1{
     gap:5px;
   }
 
-  .title-emblem{
-    width:min(55vh,360px);
-    height:min(55vh,360px);
-  }
+.title-emblem{
+  width:min(58vw,34vh,280px);
+  height:min(58vw,34vh,280px);
+}
 
   .controls{
     padding:5px 0;
