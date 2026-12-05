@@ -76,6 +76,38 @@ const bgm = new Audio(BGM_PATH);
 bgm.preload = "auto";
 bgm.loop = true;
 
+/* 音量制御用のWeb Audio API */
+const AudioContextClass =
+  window.AudioContext || window.webkitAudioContext;
+
+const audioContext = AudioContextClass
+  ? new AudioContextClass()
+  : null;
+
+let bgmGain = null;
+let seGain = null;
+
+if(audioContext){
+  bgmGain = audioContext.createGain();
+  seGain = audioContext.createGain();
+
+  bgmGain.connect(audioContext.destination);
+  seGain.connect(audioContext.destination);
+
+  const bgmSource = audioContext.createMediaElementSource(bgm);
+  bgmSource.connect(bgmGain);
+}
+
+async function resumeAudio(){
+  if(audioContext && audioContext.state === "suspended"){
+    try{
+      await audioContext.resume();
+    }catch(error){
+      console.warn("音声を再開できませんでした:",error);
+    }
+  }
+}
+
 let save = loadSave();
 let targets = [];
 let collectionScreenOpen = false;
@@ -156,20 +188,51 @@ function saveSoundSettings(){
 }
 
 function applySoundSettings(){
-  bgm.volume = soundSettings.bgm;
+  if(bgmGain){
+    bgmGain.gain.setTargetAtTime(
+      soundSettings.bgm,
+      audioContext.currentTime,
+      0.01
+    );
+  }else{
+    bgm.volume = soundSettings.bgm;
+  }
+
+  if(seGain){
+    seGain.gain.setTargetAtTime(
+      soundSettings.se,
+      audioContext.currentTime,
+      0.01
+    );
+  }
 }
 
 function playSE(name){
   const audio = new Audio(SE[name]);
-  audio.volume = soundSettings.se;
+
+  if(audioContext && seGain){
+    const source = audioContext.createMediaElementSource(audio);
+    source.connect(seGain);
+  }else{
+    audio.volume = soundSettings.se;
+  }
+
+  resumeAudio();
   audio.play().catch(()=>{});
+
   return audio;
 }
 
 function playStartSE(){
   return new Promise(resolve=>{
     const audio = new Audio(SE.start);
-    audio.volume = soundSettings.se;
+
+    if(audioContext && seGain){
+      const source = audioContext.createMediaElementSource(audio);
+      source.connect(seGain);
+    }else{
+      audio.volume = soundSettings.se;
+    }
 
     let finished = false;
     let fallback = 0;
@@ -187,7 +250,9 @@ function playStartSE(){
 
     fallback = setTimeout(finish,6000);
 
-    audio.play().catch(finish);
+    resumeAudio().then(()=>{
+      audio.play().catch(finish);
+    });
   });
 }
 
@@ -2071,26 +2136,24 @@ $("modal-content").addEventListener("input",event=>{
   const input = event.target;
 
   if(input.id==="bgm-volume"){
-    soundSettings.bgm = Number(input.value)/100;
+  soundSettings.bgm = Number(input.value)/100;
 
-    $("bgm-volume-value").textContent =
-      `${input.value}%`;
+  $("bgm-volume-value").textContent =
+    `${input.value}%`;
 
-    applySoundSettings();
-    saveSoundSettings();
-  }
+  applySoundSettings();
+  saveSoundSettings();
+}
 
-  if(input.id==="se-volume"){
-    soundSettings.se = Number(input.value)/100;
+if(input.id==="se-volume"){
+  soundSettings.se = Number(input.value)/100;
 
-    $("se-volume-value").textContent =
-      `${input.value}%`;
+  $("se-volume-value").textContent =
+    `${input.value}%`;
 
-    saveSoundSettings();
-  }
-    if(input.id==="username-input"){
-    updateUsernameValidation();
-  }
+  applySoundSettings();
+  saveSoundSettings();
+}
 });
 
 /* =====================================
