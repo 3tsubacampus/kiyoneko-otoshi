@@ -914,7 +914,7 @@ function findTargetAtAim(){
   let bestDist = Infinity;
 
   const fieldWidth = $("field").clientWidth;
-  const hitRange = Math.max(.105,38/Math.max(1,fieldWidth));
+  const hitRange = Math.max(.075,28/Math.max(1,fieldWidth));
 
   for(const target of candidates){
     const dist = Math.abs(target.x/100-aim.x);
