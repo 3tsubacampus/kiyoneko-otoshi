@@ -128,7 +128,7 @@ h1{
 
 /* 現在の回転速度を3倍に */
 .title-emblem.spinning img{
-  animation:title-spin .073333s linear infinite;
+  animation:title-spin .1s linear infinite;
 }
 
 @keyframes title-spin{
@@ -602,18 +602,46 @@ h1{
   align-items:center;
   justify-content:center;
   pointer-events:none;
+  background:#08030455;
 }
 
 .final-countdown.hidden{
   display:none;
 }
 
-.final-countdown span{
+.final-countdown-number{
   font:bold clamp(100px,32vw,180px) Georgia,serif;
   color:#fff1c0;
   opacity:.5;
   text-shadow:0 3px 12px #000;
 }
+
+.final-countdown-message{
+  font-size:clamp(30px,9vw,48px);
+  font-weight:bold;
+  color:#ffe08b;
+  text-shadow:
+    0 3px 0 #6b241c,
+    0 0 20px #f0a72d;
+  white-space:nowrap;
+  animation:finish-message .35s ease-out;
+}
+
+.final-countdown-message.hidden{
+  display:none;
+}
+
+@keyframes finish-message{
+  from{
+    transform:scale(1.3);
+    opacity:0;
+  }
+  to{
+    transform:scale(1);
+    opacity:1;
+  }
+}
+
 
 /* =====================================
    操作ボタン

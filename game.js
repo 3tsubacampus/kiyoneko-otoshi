@@ -46,7 +46,7 @@ const laneEls = {
 
 const bgm = new Audio(BGM_PATH);
 bgm.preload = "auto";
-bgm.loop = false;
+bgm.loop = true;
 
 let save = loadSave();
 let targets = [];
@@ -70,6 +70,8 @@ let reloadTimer = 0;
 let reloadRemaining = 0;
 let reloadEndTime = 0;
 let bgmWasPlaying = false;
+let finishDelayElapsed = false;
+let finishTimer = 0;
 
 let loaded = true;
 let reloading = false;
@@ -520,6 +522,7 @@ function getRequiredGap(a,b){
   );
 }
 
+
 function canSpawnAt(lane,x,excludeTargets=[]){
   const laneWidth = getLaneWidth(lane);
 
@@ -534,6 +537,7 @@ function canSpawnAt(lane,x,excludeTargets=[]){
   for(const other of targets){
     if(other.lane!==lane)continue;
     if(excludeTargets.includes(other))continue;
+    if(other.defeating)continue;
     if(!other.el?.isConnected)continue;
 
     const otherCenter = laneWidth*other.x/100;
@@ -549,6 +553,7 @@ function canSpawnAt(lane,x,excludeTargets=[]){
 
   return true;
 }
+
 
 function getLaneTargetCount(lane){
   return targets.filter(target=>
@@ -594,9 +599,11 @@ function processPendingSpawns(){
    標的同士の間隔管理
 ===================================== */
 
+
 function maintainLaneSpacing(lane){
   const laneTargets = targets.filter(target=>
     target.lane===lane &&
+    !target.defeating &&
     target.el?.isConnected
   );
 
@@ -617,13 +624,13 @@ function maintainLaneSpacing(lane){
     if(lane==="upper"){
       const maxX = front.x-requiredPercent;
 
-      if(current.x>maxX && !current.defeating){
+      if(current.x>maxX){
         current.x = maxX;
       }
     }else{
       const minX = front.x+requiredPercent;
 
-      if(current.x<minX && !current.defeating){
+      if(current.x<minX){
         current.x = minX;
       }
     }
@@ -633,6 +640,7 @@ function maintainLaneSpacing(lane){
     }
   }
 }
+
 
 /* =====================================
    王者のレーン移動
@@ -941,9 +949,9 @@ function resolveShot(target){
 
   pendingShots = Math.max(0,pendingShots-1);
 
-  if(timeExpired && pendingShots===0){
-    endGame();
-  }
+if(timeExpired && finishDelayElapsed && pendingShots===0){
+  endGame();
+}
 }
 
 /* =====================================
@@ -1041,6 +1049,7 @@ function reload(){
    ポーズ
 ===================================== */
 
+
 function openPause(){
   if(!running || paused)return;
 
@@ -1049,8 +1058,7 @@ function openPause(){
 
   cancelAnimationFrame(raf);
 
-  bgmWasPlaying = !bgm.paused;
-  bgm.pause();
+  // BGMは止めず、そのまま再生する
 
   if(reloadTimer){
     clearTimeout(reloadTimer);
@@ -1064,6 +1072,7 @@ function openPause(){
 
   openPauseModal();
 }
+
 
 function openPauseModal(){
   openModal(`
@@ -1103,12 +1112,6 @@ function resumeGame(){
     }
   }
 
-  if(bgmWasPlaying){
-    bgm.play().catch(()=>{});
-  }
-
-  bgmWasPlaying = false;
-
   running = true;
   lastFrame = performance.now();
 
@@ -1128,6 +1131,18 @@ async function startGame(){
   gameEnded = false;
   paused = false;
   timeExpired = false;
+  finishDelayElapsed = false;
+
+if(finishTimer){
+  clearTimeout(finishTimer);
+  finishTimer = 0;
+}
+
+$("fire-button").disabled = false;
+$("reload-button").disabled = false;
+
+$("final-countdown-number").classList.remove("hidden");
+$("final-countdown-message").classList.add("hidden");
 
   reloadRemaining = 0;
   bgmWasPlaying = false;
@@ -1256,6 +1271,43 @@ function beginCountdown(){
   countdownRaf = requestAnimationFrame(updateCountdown);
 }
 
+function beginFinishSequence(){
+  if(timeExpired)return;
+
+  timeExpired = true;
+  running = false;
+  starting = false;
+  paused = false;
+
+  cancelAnimationFrame(raf);
+
+  // プレイヤーの操作を無効化
+  $("fire-button").disabled = true;
+  $("reload-button").disabled = true;
+
+  // 数字を消して終了メッセージを表示
+  $("final-countdown-number").classList.add("hidden");
+  $("final-countdown-message").classList.remove("hidden");
+  $("final-countdown").classList.remove("hidden");
+
+  // 2秒間表示してからリザルトへ
+  finishDelayElapsed = false;
+
+  if(finishTimer){
+    clearTimeout(finishTimer);
+  }
+
+  finishTimer = setTimeout(()=>{
+    finishTimer = 0;
+    finishDelayElapsed = true;
+
+    // 発射済みの弾が残っていれば、その判定が終わるまで待つ
+    if(pendingShots===0){
+      endGame();
+    }
+  },2000);
+}
+
 /* =====================================
    ゲーム進行・終了
 ===================================== */
@@ -1331,18 +1383,12 @@ function loop(now){
       $("final-countdown").classList.add("hidden");
     }
 
-    if(remaining===0){
-      timeExpired = true;
-      running = false;
 
-      cancelAnimationFrame(raf);
+if(remaining===0){
+  beginFinishSequence();
+  return;
+}
 
-      if(pendingShots===0){
-        endGame();
-      }
-
-      return;
-    }
   }
 
   raf = requestAnimationFrame(loop);
