@@ -672,11 +672,12 @@ function moveKingToOtherLane(king,nextLane){
    標的の移動
 ===================================== */
 
+
 function updateTargets(dt){
   const width = $("field").clientWidth;
   const step = (LANE_SPEED*dt/Math.max(1,width))*100;
 
-  // 全標的を同じ速度で移動
+  // 標的を移動
   for(const target of targets){
     if(target.defeating)continue;
 
@@ -687,20 +688,24 @@ function updateTargets(dt){
     }
   }
 
-  // 通常標的の折り返し
-  for(const target of targets){
+  // 画面外へ完全に出た通常標的を削除
+  for(let i=targets.length-1;i>=0;i--){
+    const target = targets[i];
+
     if(target.defeating || target.type==="king")continue;
 
-    if(target.lane==="upper" && target.x>108){
-      if(canSpawnAt("upper",SPAWN_X.upper,[target])){
-        target.x = SPAWN_X.upper;
-      }
-    }
+    const laneWidth = getLaneWidth(target.lane);
+    const halfWidth = getTargetWidth(target)/2;
+    const halfWidthPercent = halfWidth/laneWidth*100;
 
-    if(target.lane==="lower" && target.x < -8){
-      if(canSpawnAt("lower",SPAWN_X.lower,[target])){
-        target.x = SPAWN_X.lower;
-      }
+    const hasLeftScreen =
+      target.lane==="upper"
+        ? target.x > 100+halfWidthPercent
+        : target.x < -halfWidthPercent;
+
+    if(hasLeftScreen){
+      target.el?.remove();
+      targets.splice(i,1);
     }
   }
 
@@ -710,7 +715,6 @@ function updateTargets(dt){
 
     if(target.lane==="upper" && target.x>108){
       if(!moveKingToOtherLane(target,"lower")){
-        // 移動先が空くまで画面外で待機
         target.x = 109;
       }
     }else if(target.lane==="lower" && target.x < -8){
@@ -727,9 +731,10 @@ function updateTargets(dt){
     }
   }
 
-  // 出現位置の空きを確認して自動補充
+  // 空いた出現位置から新しい標的を補充
   maintainAllLanePopulations();
 }
+
 
 /* =====================================
    照準
