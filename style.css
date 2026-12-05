@@ -1513,3 +1513,31 @@ h1{
 .control-button:focus-visible{
   outline:none;
 }
+/* タイトルの猫が2回跳ねる */
+#title-emblem.tap-bounce{
+  animation: cat-double-bounce .65s ease-in-out;
+}
+
+@keyframes cat-double-bounce{
+  0%{
+    transform: translateY(0) scale(1);
+  }
+  18%{
+    transform: translateY(-60px) scale(1.05,.95);
+  }
+  35%{
+    transform: translateY(0) scale(.95,1.05);
+  }
+  50%{
+    transform: translateY(-45px) scale(1.03,.97);
+  }
+  68%{
+    transform: translateY(0) scale(.97,1.03);
+  }
+  82%{
+    transform: translateY(-5px);
+  }
+  100%{
+    transform: translateY(0) scale(1);
+  }
+}

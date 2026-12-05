@@ -1669,7 +1669,9 @@ async function startGame(){
 
   $("reload-button").disabled = false;
 
-  $("title-emblem").classList.add("spinning");
+// 跳ねるモーションを中断して高速回転を優先
+$("title-emblem").classList.remove("tap-bounce");
+$("title-emblem").classList.add("spinning");
 
   await playStartSE();
 
@@ -2050,7 +2052,26 @@ function showCollectionPreview(id){
 /* =====================================
    ボタン操作
 ===================================== */
+// タイトルの猫をタップすると2回跳ねる
+$("title-emblem").addEventListener("click",()=>{
+  const cat = $("title-emblem");
 
+  if(cat.classList.contains("spinning"))return;
+
+  cat.classList.remove("tap-bounce");
+
+  // アニメーションを最初から再生
+  void cat.offsetWidth;
+
+  cat.classList.add("tap-bounce");
+});
+
+// 跳ね終わったらクラスを解除
+$("title-emblem").addEventListener("animationend",event=>{
+  if(event.animationName==="cat-double-bounce"){
+    $("title-emblem").classList.remove("tap-bounce");
+  }
+});
 $("start-button").addEventListener("click",startGame);
 $("rules-button").addEventListener("click",openRules);
 $("collection-button").addEventListener("click",openCollection);
