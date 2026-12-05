@@ -100,7 +100,7 @@ function renderTargets(){
     el.className=`target ${t.type==="king"?"king":""}`;
     el.style.left=`${t.x}%`;
     el.dataset.uid=t.uid;
-    el.innerHTML=`<img src="assets/images/${d.image}" alt="${d.name}"><span class="hp">${t.hp}/${d.hp}</span><span class="reward">+${d.reward}まい</span>`;
+el.innerHTML=`<img src="assets/images/${d.image}" alt="${d.name}"><span class="hp">${t.hp}/${d.hp}</span><span class="reward">${d.reward}</span>`;
     laneEls[t.lane].appendChild(el);
   }
 }
