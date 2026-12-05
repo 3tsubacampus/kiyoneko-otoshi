@@ -227,8 +227,13 @@ h1{
   letter-spacing:.12em;
   padding:1px 0 7px;
   text-shadow:0 2px 0 #4a1514;
-}
 
+  /* ボタンの標準装飾を解除 */
+  border:none;
+  background:none;
+  font-family:inherit;
+  cursor:pointer;
+}
 .pause-button{
   position:absolute;
   right:0;
@@ -419,15 +424,6 @@ h1{
 
 .target.king img{
   filter:drop-shadow(0 0 6px #f7c957);
-}
-
-.target.king:after{
-  content:"★";
-  position:absolute;
-  top:0;
-  right:0;
-  color:#ffe28b;
-  font-size:12px;
 }
 
 /* 被弾時の震え */
@@ -1270,4 +1266,227 @@ h1{
   line-height:1;
   box-shadow:0 2px 6px #000;
   z-index:2;
+}
+.game-title{
+  cursor:default;
+  user-select:none;
+  -webkit-tap-highlight-color:transparent;
+  outline:none;
+}
+
+.game-title:focus,
+.game-title:focus-visible,
+.game-title:active{
+  outline:none !important;
+  box-shadow:none !important;
+}
+/* =====================================
+   ランキング
+===================================== */
+
+.ranking-tabs{
+  display:flex;
+  gap:8px;
+  margin:16px 0;
+}
+
+.ranking-tab{
+  flex:1;
+  min-width:0;
+  padding:11px 6px;
+  border:1px solid var(--gold);
+  border-radius:8px;
+  background:#321014;
+  color:var(--cream);
+  font-family:inherit;
+  font-size:14px;
+  cursor:pointer;
+}
+
+.ranking-tab.active{
+  background:var(--gold);
+  color:#24100a;
+  font-weight:bold;
+}
+
+.ranking-list{
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  max-height:48vh;
+  overflow:hidden;
+  padding:2px;
+}
+
+.ranking-players{
+  display:flex;
+  flex-direction:column;
+  gap:7px;
+  min-height:0;
+  max-height:calc(48vh - 75px);
+  overflow-y:auto;
+  padding:2px;
+}
+
+#ranking-list .ranking-row.my-ranking.my-ranking-footer{
+  margin-top:0;
+  flex-shrink:0;
+  min-height:54px;
+  padding:10px 12px;
+  border:6px solid var(--gold2) !important;
+  border-radius:9px;
+  background:linear-gradient(135deg,#684018,#482017);
+  box-shadow:0 0 9px rgba(214,173,85,.3);
+  box-sizing:border-box;
+}
+
+#ranking-list .ranking-row.my-ranking.my-ranking-footer .ranking-number{
+  color:var(--gold2);
+  font-size:19px;
+  font-weight:900;
+}
+
+#ranking-list .ranking-row.my-ranking.my-ranking-footer .ranking-name{
+  color:#fff3d1;
+  font-weight:900;
+}
+
+#ranking-list .ranking-row.my-ranking.my-ranking-footer .ranking-score{
+  color:var(--gold2);
+  font-size:16px;
+  font-weight:900;
+}
+
+.ranking-row{
+  display:grid;
+  grid-template-columns:36px minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  padding:10px;
+  border:1px solid rgba(214,173,85,.35);
+  border-radius:7px;
+  background:#2a0c10;
+  text-align:left;
+}
+
+.ranking-row.my-ranking{
+  border:2px solid var(--gold);
+  background:#482017;
+}
+
+.ranking-number{
+  color:var(--gold2);
+  font-weight:bold;
+  text-align:center;
+}
+
+.ranking-name{
+  min-width:0;
+  overflow-wrap:anywhere;
+  font-size:14px;
+}
+
+.ranking-score{
+  color:var(--gold2);
+  white-space:nowrap;
+  font-size:14px;
+}
+
+.ranking-loading,
+.ranking-empty,
+.ranking-error{
+  padding:24px 8px;
+  text-align:center;
+  font-size:14px;
+}
+
+.ranking-error{
+  color:#ffaaaa;
+}
+
+.ranking-note{
+  margin-top:12px;
+  color:#d7c4a0;
+  font-size:12px;
+  text-align:center;
+}
+
+/* =====================================
+   ユーザー名設定
+===================================== */
+
+.username-settings{
+  margin-bottom:16px;
+}
+
+.username-settings label{
+  display:block;
+  margin-bottom:8px;
+  font-weight:bold;
+}
+
+.username-input-row{
+  display:flex;
+  align-items:stretch;
+  gap:8px;
+}
+
+.username-input-row input{
+  flex:1;
+  min-width:0;
+  padding:10px;
+  border:1px solid var(--gold);
+  border-radius:7px;
+  background:#19080a;
+  color:var(--cream);
+  font-family:inherit;
+  font-size:16px;
+}
+
+.username-input-row button{
+  min-width:64px;
+  padding:8px 14px;
+}
+
+.username-input-row button:disabled{
+  opacity:.4;
+  cursor:not-allowed;
+}
+
+.username-error{
+  min-height:18px;
+  margin:6px 0 0;
+  color:#ff9999;
+  font-size:12px;
+}
+#ranking-list .ranking-row.my-ranking.my-ranking-footer{
+  margin-top:14px;
+  flex-shrink:0;
+  min-height:54px;
+  padding:10px 12px;
+  border:6px solid var(--gold2) !important;
+  border-radius:9px;
+  background:linear-gradient(135deg,#684018,#482017);
+  box-shadow:0 0 9px rgba(214,173,85,.3);
+  box-sizing:border-box;
+}
+
+#ranking-list .ranking-row.my-ranking.my-ranking-footer .ranking-number{
+  color:var(--gold2);
+  font-size:19px;
+  font-weight:900;
+}
+
+#ranking-list .ranking-row.my-ranking.my-ranking-footer .ranking-name{
+  color:#fff3d1;
+  font-weight:900;
+}
+
+#ranking-list .ranking-row.my-ranking.my-ranking-footer .ranking-score{
+  color:var(--gold2);
+  font-size:16px;
+  font-weight:900;
+}
+.modal-window:has(#ranking-list){
+  padding-bottom:0;
 }

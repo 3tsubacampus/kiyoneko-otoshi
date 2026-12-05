@@ -1,5 +1,29 @@
 
-"use strict";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
+import {
+  getFirestore,
+  doc,
+  getDoc,
+  setDoc,
+  collection,
+  getDocs,
+  serverTimestamp
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDYFj-PqKIqWT2sS4hmJ36PEPCWDzzUz9g",
+  authDomain: "kiyonekootoshi.firebaseapp.com",
+  projectId: "kiyonekootoshi",
+  storageBucket: "kiyonekootoshi.firebasestorage.app",
+  messagingSenderId: "997778960685",
+  appId: "1:997778960685:web:1835415d09708bbc6c63a4",
+  measurementId: "G-EXE6JZHJRE"
+};
+
+const firebaseApp = initializeApp(firebaseConfig);
+const auth = getAuth(firebaseApp);
+const db = getFirestore(firebaseApp);
 
 const $ = (id) => document.getElementById(id);
 
@@ -71,6 +95,7 @@ let raf = 0;
 let countdownRaf = 0;
 let reloadTimer = 0;
 let pendingKingSpawns = 0;
+let kingSpawnUsedThisGame = false;
 
 let reloadRemaining = 0;
 let reloadEndTime = 0;
@@ -175,7 +200,11 @@ function createDefaultSave(){
     medals: 0,
     collection: [],
     newCollection: [],
-    lastLoginDate: ""
+    lastLoginDate: "",
+    username: "プレイヤー",
+    totalEarned: 0,
+    monthlyEarned: 0,
+    monthKey: getJapanMonthKey()
   };
 }
 
@@ -197,15 +226,37 @@ function loadSave(){
           )
         : [];
 
+            const monthKey = getJapanMonthKey();
+      const savedMonthKey = typeof data.monthKey === "string"
+        ? data.monthKey
+        : monthKey;
+
       return {
         medals: Number.isFinite(Number(data.medals))
           ? Math.max(0,Math.floor(Number(data.medals)))
           : 0,
+
         collection: [...new Set(validCollection)],
         newCollection: [...new Set(validNewCollection)],
-        lastLoginDate: typeof data.lastLoginDate==="string"
+
+        lastLoginDate: typeof data.lastLoginDate === "string"
           ? data.lastLoginDate
-          : ""
+          : "",
+
+        username: typeof data.username === "string" && data.username.length > 0
+          ? data.username
+          : "プレイヤー",
+
+        totalEarned: Number.isFinite(Number(data.totalEarned))
+          ? Math.max(0,Math.floor(Number(data.totalEarned)))
+          : 0,
+
+        monthlyEarned: savedMonthKey === monthKey &&
+          Number.isFinite(Number(data.monthlyEarned))
+            ? Math.max(0,Math.floor(Number(data.monthlyEarned)))
+            : 0,
+
+        monthKey
       };
     }
   }catch(error){
@@ -221,6 +272,395 @@ function persist(){
   }catch(error){
     console.warn("セーブデータを保存できませんでした:",error);
   }
+}
+/* =====================================
+   ランキング・Firebase
+===================================== */
+
+let firebaseUid = null;
+let firebaseReady = false;
+let leaderboardWriteQueue = Promise.resolve();
+let rankingData = [];
+let rankingTab = "total";
+
+function getJapanMonthKey(){
+  const parts = new Intl.DateTimeFormat("en-US",{
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit"
+  }).formatToParts(new Date());
+
+  const year = parts.find(part=>part.type==="year").value;
+  const month = parts.find(part=>part.type==="month").value;
+
+  return `${year}-${month}`;
+}
+
+function updateMonthlyPeriod(){
+  const currentMonth = getJapanMonthKey();
+
+  if(save.monthKey !== currentMonth){
+    save.monthKey = currentMonth;
+    save.monthlyEarned = 0;
+    persist();
+  }
+}
+
+function addEarnedMedals(amount){
+  updateMonthlyPeriod();
+
+  save.totalEarned = Math.max(0,Number(save.totalEarned)||0) + amount;
+  save.monthlyEarned = Math.max(0,Number(save.monthlyEarned)||0) + amount;
+
+  persist();
+  syncLeaderboardToCloud();
+}
+
+function syncLeaderboardToCloud(){
+  if(!firebaseReady || !firebaseUid)return;
+
+  leaderboardWriteQueue = leaderboardWriteQueue
+    .then(async()=>{
+      updateMonthlyPeriod();
+
+      await setDoc(doc(db,"players",firebaseUid),{
+        username: save.username,
+        totalEarned: Math.floor(save.totalEarned),
+        monthlyEarned: Math.floor(save.monthlyEarned),
+        monthKey: save.monthKey,
+        updatedAt: serverTimestamp()
+      });
+    })
+    .catch(error=>{
+      console.error("ランキングの保存に失敗しました:",error);
+    });
+
+  return leaderboardWriteQueue;
+}
+
+async function initializeFirebase(){
+  try{
+    const credential = await signInAnonymously(auth);
+    firebaseUid = credential.user.uid;
+
+    const playerRef = doc(db,"players",firebaseUid);
+    const playerSnapshot = await getDoc(playerRef);
+
+    const currentMonth = getJapanMonthKey();
+
+    updateMonthlyPeriod();
+
+    if(playerSnapshot.exists()){
+      const cloud = playerSnapshot.data();
+
+      save.totalEarned = Math.max(
+        save.totalEarned,
+        Number(cloud.totalEarned)||0
+      );
+
+      if(cloud.monthKey === currentMonth){
+        save.monthlyEarned = Math.max(
+          save.monthlyEarned,
+          Number(cloud.monthlyEarned)||0
+        );
+      }
+
+      if(typeof cloud.username === "string" && cloud.username.length > 0){
+        save.username = cloud.username;
+      }
+    }
+
+    save.monthKey = currentMonth;
+    firebaseReady = true;
+
+    persist();
+    await syncLeaderboardToCloud();
+
+    console.log("Firebaseランキング接続完了");
+  }catch(error){
+    console.error("Firebaseへの接続に失敗しました:",error);
+  }
+}
+
+function escapeHTML(value){
+  return String(value).replace(/[&<>"']/g,char=>({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  })[char]);
+}
+
+/* =====================================
+   ユーザー名
+===================================== */
+
+const prohibitedNameCharacters = [
+  "死",
+  "殺"
+];
+
+const prohibitedNameWords = [
+  "ちんこ",
+  "ちんぽ",
+  "まんこ",
+  "まんちょ",
+  "せっくす",
+  "セックス",
+  "ふぁっく",
+  "fuck",
+  "shit",
+  "うんこ",
+  "くそ",
+  "くそったれ",
+  "きちがい",
+  "キチガイ"
+];
+
+function validateUsername(value){
+  const name = value.trim();
+
+  if(name.length === 0){
+    return {
+      valid: false,
+      message: "ユーザー名を入力してください"
+    };
+  }
+
+  if(name.length > 16){
+    return {
+      valid: false,
+      message: "ユーザー名は16文字以内で入力してください"
+    };
+  }
+
+  const normalized = name
+    .normalize("NFKC")
+    .toLowerCase();
+
+  const compact = normalized.replace(/[\s\p{P}\p{S}]/gu,"");
+
+  if(
+    prohibitedNameCharacters.some(char=>name.includes(char)) ||
+    prohibitedNameWords.some(word=>
+      compact.includes(word.normalize("NFKC").toLowerCase())
+    )
+  ){
+    return {
+      valid: false,
+      message: "使用できない文字が含まれています"
+    };
+  }
+
+  return {
+    valid: true,
+    message: ""
+  };
+}
+
+function updateUsernameValidation(){
+  const input = $("username-input");
+  const button = $("username-save-button");
+  const message = $("username-error");
+
+  if(!input || !button || !message)return;
+
+  const result = validateUsername(input.value);
+
+  button.disabled = !result.valid;
+  message.textContent = result.message;
+}
+
+async function saveUsername(){
+  const input = $("username-input");
+  if(!input)return;
+
+  const result = validateUsername(input.value);
+
+  if(!result.valid){
+    updateUsernameValidation();
+    return;
+  }
+
+  save.username = input.value.trim();
+  persist();
+
+  await syncLeaderboardToCloud();
+
+  openSettings();
+}
+
+/* =====================================
+   ランキング画面
+===================================== */
+
+function openRanking(){
+  rankingTab = "total";
+
+  openModal(`
+    <h2>らんきんぐ</h2>
+
+    <div class="ranking-tabs">
+      <button
+        class="ranking-tab active"
+        data-ranking-tab="total"
+      >累計獲得</button>
+
+      <button
+        class="ranking-tab"
+        data-ranking-tab="monthly"
+      >月間獲得記録</button>
+    </div>
+
+    <div id="ranking-list" class="ranking-list">
+      <p class="ranking-loading">ランキングを読み込み中...</p>
+    </div>
+  `);
+
+  loadRanking();
+}
+
+async function loadRanking(){
+  const list = $("ranking-list");
+  if(!list)return;
+
+  try{
+    const snapshot = await getDocs(collection(db,"players"));
+
+    rankingData = snapshot.docs.map(item=>({
+      uid: item.id,
+      ...item.data()
+    }));
+
+    renderRanking();
+  }catch(error){
+    console.error("ランキング取得エラー:",error);
+
+    if($("ranking-list")){
+      $("ranking-list").innerHTML =
+        `<p class="ranking-error">ランキングを読み込めませんでした。通信状態を確認してね。</p>`;
+    }
+  }
+}
+
+function renderRanking(){
+  const list = $("ranking-list");
+  if(!list)return;
+
+  updateMonthlyPeriod();
+
+  const monthly = rankingTab === "monthly";
+  const currentMonth = getJapanMonthKey();
+
+  const filtered = rankingData
+    .filter(player=>{
+      return !monthly || player.monthKey === currentMonth;
+    })
+    .map(player=>({
+      ...player,
+      score: Math.max(
+        0,
+        Number(monthly ? player.monthlyEarned : player.totalEarned)||0
+      )
+    }));
+
+  // 自分の最新記録を反映
+  if(firebaseUid){
+    const myIndex = filtered.findIndex(
+      player=>player.uid === firebaseUid
+    );
+
+    const myScore = monthly
+      ? save.monthlyEarned
+      : save.totalEarned;
+
+    const myRecord = {
+      uid: firebaseUid,
+      username: save.username,
+      score: myScore
+    };
+
+    if(myIndex >= 0){
+      filtered[myIndex] = {
+        ...filtered[myIndex],
+        ...myRecord
+      };
+    }else{
+      filtered.push(myRecord);
+    }
+  }
+
+  // 獲得枚数の多い順に並べる
+  filtered.sort((a,b)=>b.score-a.score);
+
+  // 同じ獲得枚数は同じ順位
+  let myRank = null;
+
+  if(firebaseUid){
+    const myRecord = filtered.find(
+      player=>player.uid === firebaseUid
+    );
+
+    if(myRecord){
+      myRank = filtered.filter(
+        player=>player.score > myRecord.score
+      ).length + 1;
+    }
+  }
+
+  // 上位100人を表示
+  const topPlayers = filtered.slice(0,100);
+
+  const rankingHTML = topPlayers.length > 0
+    ? topPlayers.map((player,index)=>{
+        const rank = index === 0
+          ? 1
+          : filtered
+              .filter(item=>item.score > player.score)
+              .length + 1;
+
+        const isMe = player.uid === firebaseUid;
+
+        return `
+          <div class="ranking-row ${isMe ? "my-ranking" : ""}">
+            <span class="ranking-number">${rank}</span>
+
+            <span class="ranking-name">
+              ${escapeHTML(player.username || "プレイヤー")}
+            </span>
+
+            <strong class="ranking-score">
+              ${player.score.toLocaleString("ja-JP")}枚
+            </strong>
+          </div>
+        `;
+      }).join("")
+    : `
+        <p class="ranking-empty">
+          まだランキング記録がありません。
+        </p>
+      `;
+
+  const myScore = monthly
+    ? save.monthlyEarned
+    : save.totalEarned;
+
+const myRankingHTML = `
+  <div class="ranking-row my-ranking my-ranking-footer">
+    <span class="ranking-number">${myRank !== null ? `${myRank}` : "-"}</span>
+    <span class="ranking-name">${escapeHTML(save.username || "プレイヤー")}</span>
+    <strong class="ranking-score">${Number(myScore || 0).toLocaleString("ja-JP")}枚</strong>
+  </div>
+`;
+
+  list.innerHTML = `
+    <div class="ranking-players">
+      ${rankingHTML}
+    </div>
+
+    ${myRankingHTML}
+  `;
 }
 
 function getLocalDateKey(){
@@ -326,6 +766,34 @@ function openSettings(){
     <h2>せってい</h2>
 
     <div class="settings-content">
+
+      <div class="username-settings">
+        <label for="username-input">ユーザー名</label>
+
+        <div class="username-input-row">
+          <input
+            id="username-input"
+            type="text"
+            maxlength="16"
+            value="${escapeHTML(save.username)}"
+            placeholder="ユーザー名"
+          >
+
+          <button
+            id="username-save-button"
+            class="gold-button"
+            data-action="save-username"
+          >OK</button>
+        </div>
+
+        <p id="username-error" class="username-error"></p>
+        <p class="settings-description">
+          16文字以内で入力してください。
+        </p>
+      </div>
+
+      <div class="settings-divider"></div>
+
       ${volumeSettingsHTML()}
 
       <div class="settings-divider"></div>
@@ -333,6 +801,7 @@ function openSettings(){
       <p>ゲームのデータをリセットできます。</p>
       <p class="settings-description">
         メダル・コレクション・ログインボーナスの記録が初期状態に戻ります。
+        ランキング記録はリセットされません。
       </p>
 
       <div class="settings-current">
@@ -349,6 +818,8 @@ function openSettings(){
       </button>
     </div>
   `);
+
+  updateUsernameValidation();
 }
 
 function openResetConfirmation(){
@@ -384,6 +855,7 @@ function openResetConfirmation(){
 
 function executeReset(){
   save = {
+    ...save,
     medals: LOGIN_BONUS,
     collection: [],
     newCollection: [],
@@ -402,6 +874,7 @@ function executeReset(){
       <p>ゲームデータをリセットしました。</p>
       <div class="login-bonus-medal">10</div>
       <p>メダルが10枚になったよ。</p>
+      <p>ランキング記録はそのまま残っています。</p>
     </div>
   `);
 }
@@ -611,13 +1084,29 @@ function maintainLanePopulation(lane){
     return;
   }
 
+  const kingExists = targets.some(target=>
+    target.type === "king"
+  );
+
   let target;
 
-  if(lane==="upper" && pendingKingSpawns>0){
+  if(
+    lane === "upper" &&
+    pendingKingSpawns > 0 &&
+    !kingExists
+  ){
     target = makeTarget(lane,spawnX,"king");
     pendingKingSpawns--;
   }else{
-    target = makeTarget(lane,spawnX);
+    const type = (
+      lane === "lower" ||
+      kingExists ||
+      pendingKingSpawns > 0
+    )
+      ? weightedNonKingType()
+      : weightedType();
+
+    target = makeTarget(lane,spawnX,type);
   }
 
   targets.push(target);
@@ -850,6 +1339,13 @@ function fire(){
     dy = pos.y-aim.y*rect.height;
   }
 
+  // 発射ごとにランダムな弾道のブレを加える
+  const spreadX = (Math.random()-.5)*36;
+  const spreadY = (Math.random()-.5)*36;
+
+  dx += spreadX;
+  dy += spreadY;
+
   bullet.style.setProperty("--dx",`${dx}px`);
   bullet.style.setProperty("--dy",`${dy}px`);
 
@@ -919,6 +1415,9 @@ function defeatTarget(target){
   medal += reward;
   defeated++;
 
+  // ランキングには敵撃破報酬だけを加算
+  addEarnedMedals(reward);
+
   if(!save.collection.includes(target.type)){
     save.collection.push(target.type);
     save.newCollection.push(target.type);
@@ -943,9 +1442,6 @@ function defeatTarget(target){
     }
 
     target.el?.remove();
-
-    // 補充はここでは行わない。
-    // 次のゲームフレームで出現位置を確認して自動補充する。
   },500);
 }
 
@@ -1122,6 +1618,8 @@ async function startGame(){
   shots = 0;
   hits = 0;
   defeated = 0;
+    pendingKingSpawns = 0;
+  kingSpawnUsedThisGame = false;
 
   loaded = true;
   reloading = false;
@@ -1492,7 +1990,23 @@ $("start-button").addEventListener("click",startGame);
 $("rules-button").addEventListener("click",openRules);
 $("collection-button").addEventListener("click",openCollection);
 $("settings-button").addEventListener("click",openSettings);
+$("ranking-button").addEventListener("click",openRanking);
 $("pause-button").addEventListener("click",openPause);
+
+$("king-spawn-button").addEventListener("click",()=>{
+  if(!running || starting || paused)return;
+  if(kingSpawnUsedThisGame)return;
+
+  const kingExists = targets.some(target=>
+    target.type === "king"
+  );
+
+  if(kingExists)return;
+
+  kingSpawnUsedThisGame = true;
+  pendingKingSpawns = 1;
+});
+
 $("modal-close").addEventListener("click",closeModal);
 
 $("modal").addEventListener("click",event=>{
@@ -1502,19 +2016,41 @@ $("modal").addEventListener("click",event=>{
 });
 
 $("modal-content").addEventListener("click",event=>{
-    const collectionCard = event.target.closest("[data-collection-id]");
+  const collectionCard = event.target.closest("[data-collection-id]");
 
   if(collectionCard){
     showCollectionPreview(collectionCard.dataset.collectionId);
     return;
-  }const button = event.target.closest("[data-action]");
+  }
 
+  const rankingTabButton = event.target.closest("[data-ranking-tab]");
+
+  if(rankingTabButton){
+    rankingTab = rankingTabButton.dataset.rankingTab;
+
+    document.querySelectorAll(".ranking-tab").forEach(button=>{
+      button.classList.toggle(
+        "active",
+        button.dataset.rankingTab === rankingTab
+      );
+    });
+
+    renderRanking();
+    return;
+  }
+
+  const button = event.target.closest("[data-action]");
   if(!button)return;
 
   const action = button.dataset.action;
 
   if(action==="resume-game"){
     resumeGame();
+    return;
+  }
+
+  if(action==="save-username"){
+    saveUsername();
     return;
   }
 
@@ -1525,9 +2061,6 @@ $("modal-content").addEventListener("click",event=>{
   }else if(action==="execute-reset"){
     executeReset();
   }
-document.querySelector(".game-title").addEventListener("click",()=>{
-  pendingKingSpawns++;
-});
 });
 
 /* =====================================
@@ -1554,6 +2087,9 @@ $("modal-content").addEventListener("input",event=>{
       `${input.value}%`;
 
     saveSoundSettings();
+  }
+    if(input.id==="username-input"){
+    updateUsernameValidation();
   }
 });
 
@@ -1712,4 +2248,8 @@ joy.addEventListener("lostpointercapture",releaseJoy);
 applySoundSettings();
 updateMedal();
 updateCollectionNotification();
+
+updateMonthlyPeriod();
 checkLoginBonus();
+
+initializeFirebase();
