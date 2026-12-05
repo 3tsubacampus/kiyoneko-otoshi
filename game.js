@@ -838,6 +838,7 @@ function resolveShot(target){
 
 function defeatTarget(target){
   const reward = assets[target.type].reward;
+  const lane = target.lane;
 
   medal += reward;
   defeated++;
@@ -851,7 +852,7 @@ function defeatTarget(target){
   persist();
   updateMedal();
 
-  // 撃破した位置には新しい標的を即時補充しない
+  // 撃破アニメーション
   target.defeating = true;
   target.el?.classList.remove("hit");
   target.el?.classList.add("defeated");
@@ -864,6 +865,18 @@ function defeatTarget(target){
     }
 
     target.el?.remove();
+
+    // 撃破されたレーンの入口から新しい標的を補充
+    const newType = lane==="upper"
+      ? weightedType()
+      : weightedNonKingType();
+
+    const spawnX = lane==="upper" ? -7 : 107;
+    const replacement = makeTarget(lane,spawnX,newType);
+
+    targets.push(replacement);
+    createTargetElement(replacement);
+
   },500);
 }
 
