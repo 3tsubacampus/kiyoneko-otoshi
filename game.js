@@ -210,14 +210,24 @@ function applySoundSettings(){
   }
 }
 
+
 function playSE(name){
   const audio = new Audio(SE[name]);
+  const volumeMultiplier = name === "shot" ? 1.3 : 1;
 
   if(audioContext && seGain){
     const source = audioContext.createMediaElementSource(audio);
-    source.connect(seGain);
+    const individualGain = audioContext.createGain();
+
+    individualGain.gain.value = volumeMultiplier;
+
+    source.connect(individualGain);
+    individualGain.connect(seGain);
   }else{
-    audio.volume = soundSettings.se;
+    audio.volume = Math.min(
+      1,
+      soundSettings.se * volumeMultiplier
+    );
   }
 
   resumeAudio();
@@ -226,38 +236,6 @@ function playSE(name){
   return audio;
 }
 
-function playStartSE(){
-  return new Promise(resolve=>{
-    const audio = new Audio(SE.start);
-
-    if(audioContext && seGain){
-      const source = audioContext.createMediaElementSource(audio);
-      source.connect(seGain);
-    }else{
-      audio.volume = soundSettings.se;
-    }
-
-    let finished = false;
-    let fallback = 0;
-
-    const finish = ()=>{
-      if(finished)return;
-      finished = true;
-
-      clearTimeout(fallback);
-      resolve();
-    };
-
-    audio.addEventListener("ended",finish,{once:true});
-    audio.addEventListener("error",finish,{once:true});
-
-    fallback = setTimeout(finish,6000);
-
-    resumeAudio().then(()=>{
-      audio.play().catch(finish);
-    });
-  });
-}
 
 /* =====================================
    セーブデータ
