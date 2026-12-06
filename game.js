@@ -1050,7 +1050,7 @@ function getTargetTop(lane){
   if(lane === "upper"){
     return window.matchMedia("(max-width: 600px)").matches
       ? "calc(50% - 15px)"
-      : "50%";
+      : "calc(50% - 10px)";
   }
 
   return "calc(50% + 10px)";
