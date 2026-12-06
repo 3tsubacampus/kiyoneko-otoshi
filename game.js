@@ -1046,7 +1046,15 @@ function makeTarget(lane,x,type=null){
     defeating:false
   };
 }
+function getTargetTop(lane){
+  if(lane === "upper"){
+    return window.matchMedia("(max-width: 600px)").matches
+      ? "calc(50% - 15px)"
+      : "50%";
+  }
 
+  return "calc(50% + 10px)";
+}
 function createTargetElement(target){
   const data = assets[target.type];
 
@@ -1055,13 +1063,7 @@ function createTargetElement(target){
   el.className = `target ${target.type==="king" ? "king" : ""}`;
   el.style.left = "0px";
 el.style.translate = `${target.x * getLaneWidth(target.lane) / 100}px 0`;
-el.style.top = target.lane==="upper"
-  ? (
-      window.matchMedia("(max-width: 600px)").matches
-     ? "calc(50% - 15px)"
-        : "50%"
-    )
-  :"calc(50% + 10px)";
+el.style.top = getTargetTop(target.lane);
   el.dataset.uid = target.uid;
   el.innerHTML = `
     <img src="assets/images/${data.image}" alt="${data.name}">
@@ -1246,7 +1248,7 @@ function moveKingToOtherLane(king,nextLane){
     king.el.style.left = "0px";
 king.el.style.translate =
   `${king.x * getLaneWidth(nextLane) / 100}px 0`;
-king.el.style.top = "calc(50% + 10px)";
+king.el.style.top = getTargetTop(nextLane);
   }
 
   return true;
@@ -1293,17 +1295,22 @@ function updateTargets(dt){
   }
 
   // 絶対王者のレーン移動
-  for(const target of targets){
+  for(let i=targets.length-1;i>=0;i--){
+    const target = targets[i];
+
     if(target.defeating || target.type!=="king")continue;
 
+    // 上段を流れきったら下段へ移動
     if(target.lane==="upper" && target.x>108){
       if(!moveKingToOtherLane(target,"lower")){
         target.x = 109;
       }
-    }else if(target.lane==="lower" && target.x < -8){
-      if(!moveKingToOtherLane(target,"upper")){
-        target.x = -9;
-      }
+    }
+
+    // 下段を流れきったら完全に削除
+    else if(target.lane==="lower" && target.x < -8){
+      target.el?.remove();
+      targets.splice(i,1);
     }
   }
 
