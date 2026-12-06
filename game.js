@@ -1050,7 +1050,7 @@ function getTargetTop(lane){
   if(lane === "upper"){
     return window.matchMedia("(max-width: 600px)").matches
       ? "calc(50% - 15px)"
-      : "calc(50% - 10px)";
+     : "50%";
   }
 
   return "calc(50% + 10px)";
@@ -1063,7 +1063,13 @@ function createTargetElement(target){
   el.className = `target ${target.type==="king" ? "king" : ""}`;
   el.style.left = "0px";
 el.style.translate = `${target.x * getLaneWidth(target.lane) / 100}px 0`;
-el.style.top = getTargetTop(target.lane);
+  const isMobile = window.matchMedia("(max-width: 600px)").matches;
+  const isMoeruzo = data.name === "もえるぞ";
+
+  el.style.top =
+    !isMobile && target.lane === "upper" && isMoeruzo
+      ? "calc(50% - 10px)"
+      : getTargetTop(target.lane);
   el.dataset.uid = target.uid;
   el.innerHTML = `
     <img src="assets/images/${data.image}" alt="${data.name}">
