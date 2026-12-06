@@ -2061,7 +2061,7 @@ function endGame(){
   $("final-countdown").classList.add("hidden");
 
   showScreen("result-screen");
-}
+
 
 function loop(now){
   if(!running)return;
