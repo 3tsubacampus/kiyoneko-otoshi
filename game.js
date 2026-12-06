@@ -235,6 +235,38 @@ function playSE(name){
 
   return audio;
 }
+function playStartSE(){
+  return new Promise(resolve=>{
+    const audio = new Audio(SE.start);
+
+    if(audioContext && seGain){
+      const source = audioContext.createMediaElementSource(audio);
+      source.connect(seGain);
+    }else{
+      audio.volume = soundSettings.se;
+    }
+
+    let finished = false;
+    let fallback = 0;
+
+    const finish = ()=>{
+      if(finished)return;
+      finished = true;
+
+      clearTimeout(fallback);
+      resolve();
+    };
+
+    audio.addEventListener("ended",finish,{once:true});
+    audio.addEventListener("error",finish,{once:true});
+
+    fallback = setTimeout(finish,6000);
+
+    resumeAudio().then(()=>{
+      audio.play().catch(finish);
+    });
+  });
+}
 
 
 /* =====================================
