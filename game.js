@@ -1068,7 +1068,7 @@ el.style.translate = `${target.x * getLaneWidth(target.lane) / 100}px 0`;
 
   el.style.top =
     !isMobile && target.lane === "upper" && isMoeruzo
-      ? "calc(50% - 10px)"
+      ? "calc(50% - 20px)"
       : getTargetTop(target.lane);
   el.dataset.uid = target.uid;
   el.innerHTML = `
