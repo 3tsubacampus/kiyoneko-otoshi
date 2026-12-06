@@ -1692,9 +1692,10 @@ canvas,
     transform:translateY(0) scale(1);
   }
 }
-/* スマホ版：絶対王者の文字間隔調整 */
+/* スマホ版：絶対王者の文字だけ下げる */
 @media(max-width:699px){
-  .target.king{
-    gap:8px;
+  .target.king .hp,
+  .target.king .reward{
+    transform:translateY(10px);
   }
 }
