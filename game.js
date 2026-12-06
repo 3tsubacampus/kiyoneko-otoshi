@@ -1445,6 +1445,7 @@ function updateProjectiles(dt){
   }
 }
 
+
 function fire(){
   if(!running)return;
 
@@ -1465,7 +1466,6 @@ function fire(){
   shots++;
 
   updateMedal();
-
   playSE("shot");
 
   $("ammo-state").textContent = "りろーどしてね！";
@@ -1475,35 +1475,26 @@ function fire(){
 
   pendingShots++;
 
-  // 盤面の下中央を発射位置にする
-  const startX = rect.width/2;
-  const startY = rect.height-8;
+  // 赤い照準の中心を射撃の基準位置にする
+  const startX = aim.x * rect.width;
+  const startY = aim.y * rect.height;
 
-  // 照準までの方向と距離を計算
-  const aimX = aim.x*rect.width;
-  const aimY = aim.y*rect.height;
+  // スマホ版だけブレを抑える
+  const isMobile = window.matchMedia("(max-width: 600px)").matches;
 
-  const baseDx = aimX-startX;
-  const baseDy = aimY-startY;
+  const spreadX = precisionModeActive
+    ? 0
+    : (Math.random() - .5) * (isMobile ? 30 : 80);
 
-  const distance = Math.hypot(baseDx,baseDy);
-  const baseAngle = Math.atan2(baseDy,baseDx);
+  const spreadY = precisionModeActive
+    ? 0
+    : (Math.random() - .5) * (isMobile ? 60 : 160);
 
-// スマホ版だけ射撃のブレを抑える
-const isMobile = window.matchMedia("(max-width: 600px)").matches;
+  // 照準の中心からランダムに着弾位置をずらす
+  const dx = spreadX;
+  const dy = spreadY;
 
-const spreadX = precisionModeActive
-  ? 0
-  : (Math.random()-.5)*(isMobile ? 30: 80);
-
-const spreadY = precisionModeActive
-  ? 0
-  : (Math.random()-.5)*(isMobile ? 60 : 160);
-
-const dx = baseDx + spreadX;
-const dy = baseDy + spreadY;
-
-  // 実際の弾道上にある標的を命中対象にする
+  // ブレを反映した着弾位置で命中判定
   const target = findTargetAlongShot(
     startX,
     startY,
@@ -1511,31 +1502,32 @@ const dy = baseDy + spreadY;
     dy
   );
 
+  // 弾の演出
   const bullet = document.createElement("span");
   bullet.className = "bullet";
 
   bullet.style.left = `${startX}px`;
   bullet.style.top = `${startY}px`;
 
-  bullet.style.setProperty("--dx",`${dx}px`);
-  bullet.style.setProperty("--dy",`${dy}px`);
+  bullet.style.setProperty("--dx", `${dx}px`);
+  bullet.style.setProperty("--dy", `${dy}px`);
 
   $("projectiles").appendChild(bullet);
 
   projectiles.push({
-    el:bullet,
-    life:.2
+    el: bullet,
+    life: .2
   });
 
   setTimeout(()=>{
     bullet.remove();
 
     projectiles = projectiles.filter(
-      item=>item.el!==bullet
+      item => item.el !== bullet
     );
 
     resolveShot(target);
-  },SHOT_DELAY);
+  }, SHOT_DELAY);
 }
 
 function resolveShot(target){
