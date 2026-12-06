@@ -1482,13 +1482,13 @@ function fire(){
   // スマホ版だけブレを抑える
   const isMobile = window.matchMedia("(max-width: 600px)").matches;
 
-  const spreadX = precisionModeActive
+  const spreadX = precisionModeActive || !isMobile
     ? 0
-    : (Math.random() - .5) * (isMobile ? 30 : 80);
+    : (Math.random() - .5) * 60;
 
-  const spreadY = precisionModeActive
+  const spreadY = precisionModeActive || !isMobile
     ? 0
-    : (Math.random() - .5) * (isMobile ? 60 : 160);
+    : (Math.random() - .5) * 120;
 
   // 照準の中心からランダムに着弾位置をずらす
   const dx = spreadX;
