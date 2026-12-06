@@ -120,6 +120,9 @@ let starting = false;
 let paused = false;
 let gameEnded = false;
 let timeExpired = false;
+// リザルト到達まで保存しない一時データ
+let pendingRunEarned = 0;
+let pendingRunCollection = [];
 
 let lastFrame = 0;
 let timerAccumulator = 0;
@@ -1462,9 +1465,6 @@ function fire(){
 
   updateMedal();
 
-  save.medals = medal;
-  persist();
-
   playSE("shot");
 
   $("ammo-state").textContent = "りろーどしてね！";
@@ -1577,37 +1577,32 @@ function resolveShot(target){
    標的撃破
 ===================================== */
 
+
 function defeatTarget(target){
   if(target.defeating)return;
 
   const reward = assets[target.type].reward;
 
+  // 今回のプレイ中だけ所持メダルに加算
   medal += reward;
   defeated++;
 
-// 今回のプレイで獲得したメダルを集計
-currentGameEarned += reward;
+  // 今回のプレイで獲得したメダルを一時記録
+  currentGameEarned += reward;
+  pendingRunEarned += reward;
 
-// 過去最高記録を更新
-save.bestGameEarned = Math.max(
-  Number(save.bestGameEarned)||0,
-  currentGameEarned
-);
-
-// 累計・月間ランキングにも加算
-addEarnedMedals(reward);
-
-  if(!save.collection.includes(target.type)){
-    save.collection.push(target.type);
-    save.newCollection.push(target.type);
-    updateCollectionNotification();
+  // コレクションもリザルトまで一時保管
+  if(
+    !save.collection.includes(target.type) &&
+    !pendingRunCollection.includes(target.type)
+  ){
+    pendingRunCollection.push(target.type);
   }
 
-  save.medals = medal;
-
-  persist();
+  // 画面上の所持メダルだけ更新
   updateMedal();
 
+  // 撃破演出
   target.defeating = true;
 
   target.el?.classList.remove("hit");
@@ -1769,11 +1764,14 @@ async function startGame(){
   precisionModeArmed = false;
   titleCatTapCount = 0;
 
-  starting = true;
-  gameEnded = false;
-  paused = false;
-  timeExpired = false;
-  finishDelayElapsed = false;
+starting = true;
+gameEnded = false;
+paused = false;
+timeExpired = false;
+finishDelayElapsed = false;
+
+pendingRunEarned = 0;
+pendingRunCollection = [];
 
   if(finishTimer){
     clearTimeout(finishTimer);
@@ -2020,8 +2018,38 @@ function endGame(){
     reloadTimer = 0;
   }
 
+  // 所持メダルを確定
   save.medals = medal;
-  persist();
+
+  // コレクションを確定
+  for(const id of pendingRunCollection){
+    if(!save.collection.includes(id)){
+      save.collection.push(id);
+    }
+
+    if(!save.newCollection.includes(id)){
+      save.newCollection.push(id);
+    }}
+  }
+
+  // 1プレイ最高記録を確定
+  save.bestGameEarned = Math.max(
+    Number(save.bestGameEarned)||0,
+    currentGameEarned
+  );
+
+  // 累計・月間獲得メダルを確定
+  if(pendingRunEarned > 0){
+    addEarnedMedals(pendingRunEarned);
+  }else{
+    persist();
+  }
+
+  updateCollectionNotification();
+
+  // 一時データをクリア
+  pendingRunEarned = 0;
+  pendingRunCollection = [];
 
   $("result-medals").textContent =
     medal.toLocaleString("ja-JP");
