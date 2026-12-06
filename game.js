@@ -1246,13 +1246,7 @@ function moveKingToOtherLane(king,nextLane){
     king.el.style.left = "0px";
 king.el.style.translate =
   `${king.x * getLaneWidth(nextLane) / 100}px 0`;
-king.el.style.top = nextLane==="upper"
-  ? (
-      window.matchMedia("(max-width: 600px)").matches
-        ? "calc(50% - 1px)"
-        : "calc(50% + 90px)"
-    )
-  : "50%";
+king.el.style.top = "calc(50% + 10px)";
   }
 
   return true;

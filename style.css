@@ -1692,3 +1692,9 @@ canvas,
     transform:translateY(0) scale(1);
   }
 }
+/* スマホ版：絶対王者の文字間隔調整 */
+@media(max-width:699px){
+  .target.king{
+    gap:8px;
+  }
+}
