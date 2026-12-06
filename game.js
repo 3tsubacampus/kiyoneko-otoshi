@@ -1991,6 +1991,7 @@ function beginFinishSequence(){
    ゲーム進行・終了
 ===================================== */
 
+
 function endGame(){
   if(gameEnded)return;
 
@@ -2029,7 +2030,7 @@ function endGame(){
 
     if(!save.newCollection.includes(id)){
       save.newCollection.push(id);
-    }}
+    }
   }
 
   // 1プレイ最高記録を確定
@@ -2061,6 +2062,7 @@ function endGame(){
   $("final-countdown").classList.add("hidden");
 
   showScreen("result-screen");
+}
 
 
 function loop(now){
