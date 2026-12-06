@@ -441,6 +441,7 @@ h1{
 
 .target{
   position:absolute;
+  left:0;
   top:50%;
   width:clamp(72px,19.5vw,102px);
   height:82%;

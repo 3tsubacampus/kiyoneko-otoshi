@@ -1040,7 +1040,8 @@ function createTargetElement(target){
   const el = document.createElement("div");
 
   el.className = `target ${target.type==="king" ? "king" : ""}`;
-  el.style.left = `${target.x}%`;
+  el.style.left = "0px";
+el.style.translate = `${target.x * getLaneWidth(target.lane) / 100}px 0`;
 el.style.top = target.lane==="upper"
   ? (
       window.matchMedia("(max-width: 600px)").matches
@@ -1229,7 +1230,9 @@ function moveKingToOtherLane(king,nextLane){
   if(king.el){
     king.el.remove();
     laneEls[nextLane].appendChild(king.el);
-    king.el.style.left = `${king.x}%`;
+    king.el.style.left = "0px";
+king.el.style.translate =
+  `${king.x * getLaneWidth(nextLane) / 100}px 0`;
 king.el.style.top = nextLane==="upper"
   ? (
       window.matchMedia("(max-width: 600px)").matches
@@ -1297,12 +1300,13 @@ function updateTargets(dt){
     }
   }
 
-  // 表示位置を更新
-  for(const target of targets){
-    if(target.el){
-      target.el.style.left = `${target.x}%`;
-    }
+// Update visual position
+for(const target of targets){
+  if(target.el){
+    target.el.style.translate =
+      `${target.x * getLaneWidth(target.lane) / 100}px 0`;
   }
+}
 
   // 空いた出現位置から新しい標的を補充
   maintainAllLanePopulations();
