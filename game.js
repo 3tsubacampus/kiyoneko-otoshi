@@ -1494,11 +1494,11 @@ const isMobile = window.matchMedia("(max-width: 600px)").matches;
 
 const spreadX = precisionModeActive
   ? 0
-  : (Math.random()-.5)*(isMobile ? 20 : 80);
+  : (Math.random()-.5)*(isMobile ? 30: 80);
 
 const spreadY = precisionModeActive
   ? 0
-  : (Math.random()-.5)*(isMobile ? 40 : 160);
+  : (Math.random()-.5)*(isMobile ? 60 : 160);
 
 const dx = baseDx + spreadX;
 const dy = baseDy + spreadY;
