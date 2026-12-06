@@ -1066,10 +1066,12 @@ el.style.translate = `${target.x * getLaneWidth(target.lane) / 100}px 0`;
   const isMobile = window.matchMedia("(max-width: 600px)").matches;
   const isMoeruzo = data.name === "もえるぞ";
 
-  el.style.top =
-    !isMobile && target.lane === "upper" && isMoeruzo
-      ? "calc(50% - 10px)"
-      : getTargetTop(target.lane);
+el.style.top = getTargetTop(target.lane);
+
+if(!isMobile && target.lane === "upper" && isMoeruzo){
+  el.style.translate =
+    `${target.x * getLaneWidth(target.lane) / 100}px -10px`;
+}
   el.dataset.uid = target.uid;
   el.innerHTML = `
     <img src="assets/images/${data.image}" alt="${data.name}">
@@ -1488,13 +1490,13 @@ function fire(){
   // スマホ版だけブレを抑える
   const isMobile = window.matchMedia("(max-width: 600px)").matches;
 
-  const spreadX = precisionModeActive || !isMobile
-    ? 0
-    : (Math.random() - .5) * 60;
+const spreadX = precisionModeActive
+  ? 0
+  : (Math.random() - .5) * 60;
 
-  const spreadY = precisionModeActive || !isMobile
-    ? 0
-    : (Math.random() - .5) * 120;
+const spreadY = precisionModeActive
+  ? 0
+  : (Math.random() - .5) * 120;
 
   // 照準の中心からランダムに着弾位置をずらす
   const dx = spreadX;

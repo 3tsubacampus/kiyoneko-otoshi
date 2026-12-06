@@ -1699,3 +1699,10 @@ canvas,
     transform:translateY(10px);
   }
 }
+/* PC版：絶対王者の文字位置を調整 */
+@media(min-width:700px){
+  .target.king .hp,
+  .target.king .reward{
+    transform:translateY(0px);
+  }
+}
