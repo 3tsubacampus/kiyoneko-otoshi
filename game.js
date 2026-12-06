@@ -1047,13 +1047,15 @@ function makeTarget(lane,x,type=null){
   };
 }
 function getTargetTop(lane){
-  if(lane === "upper"){
-    return window.matchMedia("(max-width: 600px)").matches
-      ? "calc(50% - 15px)"
-      : "50%";
+  if(window.matchMedia("(max-width: 600px)").matches){
+    return lane === "upper"
+      ? "calc(50% + 5px)"
+      : "calc(50% + 30px)";
   }
 
-  return "calc(50% + 10px)";
+  return lane === "upper"
+    ? "50%"
+    : "calc(50% + 10px)";
 }
 function createTargetElement(target){
   const data = assets[target.type];
